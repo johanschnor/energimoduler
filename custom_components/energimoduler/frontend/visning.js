@@ -1,0 +1,312 @@
+// Tegner modulerne ud fra det fælles dataformat (docs/dataformat.md).
+//
+// Alt her er rene funktioner: data ind, HTML ud. Filen kender hverken Home
+// Assistant eller Energinet, så den samme visning kan bruges alle steder.
+
+const GROEN = "#16a34a";
+const GUL = "#f59e0b";
+const ROED = "#dc2626";
+const INGEN = "var(--em-svag)";
+
+// Søjlerne går mindst op til denne højde, så dage kan sammenlignes.
+const SKALA = { pris: 3, co2: 300 };
+const FASTE = { pris: { groen: 1, gul: 1.75 }, co2: { groen: 75, gul: 150 } };
+const TIME = 3600000;
+
+export const KILDER = {
+  vind: { da: "Vind", en: "Wind", farve: "#16a34a" },
+  sol: { da: "Sol", en: "Solar", farve: "#facc15" },
+  biomasse: { da: "Biomasse/biogas", en: "Biomass/biogas", farve: "#84cc16" },
+  vandkraft: { da: "Vandkraft", en: "Hydro", farve: "#38bdf8" },
+  affald: { da: "Affald", en: "Waste", farve: "#a78bfa" },
+  fossil: { da: "Fossilt", en: "Fossil", farve: "#d1d5db" },
+};
+
+// --- Tekst og tal ---
+
+export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const lokal = (s) => (s === "da" ? "da-DK" : "en-GB");
+export const tal = (v, sprog, dec = 0, mindst = dec) =>
+  v == null ? "-" : v.toLocaleString(lokal(sprog), { minimumFractionDigits: mindst, maximumFractionDigits: dec });
+const kr = (v, s) => (s === "da" ? `${tal(v, s, 2)}\u00a0kr.` : `DKK ${tal(v, s, 2)}`);
+const krPrKwh = (v, s) => (s === "da" ? `${tal(v, s, 2)}\u00a0kr./kWh` : `DKK ${tal(v, s, 2)}/kWh`);
+const procent = (v, s, dec = 1) => (s === "da" ? `${tal(v, s, dec, 0)}\u00a0%` : `${tal(v, s, dec, 0)}%`);
+
+const DELE = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Copenhagen", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23",
+});
+/** Dansk dato og time for et tidspunkt: { dato: "2026-12-22", time: "21" }. */
+export function dansk(tid) {
+  const d = Object.fromEntries(DELE.formatToParts(new Date(tid)).map((p) => [p.type, p.value]));
+  return { dato: `${d.year}-${d.month}-${d.day}`, time: d.hour };
+}
+/** Datoen i dag (0) eller i morgen (1), dansk tid. Regnes i datoer, så sommertid ikke flytter den. */
+export function datoFor(nu, dage) {
+  const d = new Date(`${dansk(nu).dato}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dage);
+  return d.toISOString().slice(0, 10);
+}
+const klokken = (tid, s) => `${dansk(tid).time}${s === "da" ? "." : ":"}00`;
+const dagNavn = (tid, nu, s) => (dansk(tid).dato === datoFor(nu, 0) ? (s === "da" ? "i dag" : "today") : s === "da" ? "i morgen" : "tomorrow");
+
+// --- Beregninger ---
+
+export const timerFor = (data, dag, nu) => (data.timer || []).filter((t) => dansk(t.tid).dato === datoFor(nu, dag));
+const timeStart = (nu) => Math.floor(nu / TIME) * TIME;
+const fraNu = (data, felt, nu) => (data.timer || []).filter((t) => t[felt] != null && Date.parse(t.tid) >= timeStart(nu));
+
+/** Den laveste time fra nu og frem. */
+export const bedsteTime = (data, felt, nu) =>
+  fraNu(data, felt, nu).reduce((b, t) => (b == null || t[felt] < b[felt] ? t : b), null);
+
+/** De `antal` timer i træk med lavest gennemsnit fra nu og frem. */
+export function bedsteVindue(data, felt, nu, antal = 3) {
+  const t = fraNu(data, felt, nu);
+  let bedst = null;
+  for (let i = 0; i + antal <= t.length; i++) {
+    const del = t.slice(i, i + antal);
+    if (Date.parse(del[antal - 1].tid) - Date.parse(del[0].tid) !== (antal - 1) * TIME) continue;
+    const snit = del.reduce((s, x) => s + x[felt], 0) / antal;
+    if (!bedst || snit < bedst.snit) bedst = { fra: del[0].tid, til: new Date(Date.parse(del[antal - 1].tid) + TIME).toISOString(), snit };
+  }
+  return bedst;
+}
+
+/** Søjlernes farve: dagens egne tredjedele eller faste grænser. */
+export function farver(vaerdier, felt, faste) {
+  const g = FASTE[felt];
+  const fast = (v) => (v == null ? INGEN : v <= g.groen ? GROEN : v <= g.gul ? GUL : ROED);
+  const v = vaerdier.filter((x) => x != null).sort((a, b) => a - b);
+  if (faste || v.length < 3) return fast;
+  const k = Math.max(1, Math.floor(v.length / 3));
+  const [lav, hoej] = [v[k - 1], v[v.length - k]];
+  return (x) => (x == null ? INGEN : lav === hoej ? GUL : x <= lav ? GROEN : x >= hoej ? ROED : GUL);
+}
+
+/** Dagen som helhed mod de seneste 30 dage: { niveau, procent } eller null. */
+export function dagNiveau(data, felt, dag, nu) {
+  const v = timerFor(data, dag, nu).map((t) => t[felt]).filter((x) => x != null);
+  const snit = data.snit30?.[felt];
+  if (v.length < 12 || !(snit > 0)) return null;
+  const p = Math.round((v.reduce((a, b) => a + b, 0) / v.length / snit - 1) * 100);
+  const graense = felt === "pris" ? 15 : 20;
+  return { niveau: p >= graense ? "hoej" : p <= -graense ? "lav" : "normal", procent: p };
+}
+
+// --- Moduler ---
+
+const ramme = (titel, indhold, data, s) => `
+  <section class="em">
+    ${titel ? `<h2>${esc(titel)}</h2>` : ""}
+    ${indhold}
+    ${data?.kilde ? `<p class="em-kilde">${s === "da" ? "Kilde" : "Source"}: <a href="${esc(data.kilde.url)}" target="_blank" rel="noreferrer">${esc(data.kilde.navn)}</a> (${esc(data.kilde.licens)})</p>` : ""}
+  </section>`;
+
+const CO2 = "CO₂";
+const besked = (tekst) => `<p class="em-tom">${esc(tekst)}</p>`;
+
+function mangler(data, s) {
+  const da = s === "da";
+  if (!data) return da ? "Henter ..." : "Loading ...";
+  if (data.fejl === "ikke_sat_op") return da ? "Området er ikke sat op. Tilføj det under Indstillinger, Enheder og tjenester, Energimoduler." : "This area is not set up. Add it under Settings, Devices & services, Energimoduler.";
+  if (data.fejl) return da ? "Der er ingen tal fra Energinet lige nu. Vi prøver igen om lidt." : "There are no figures from Energinet right now. We will try again shortly.";
+  return null;
+}
+
+const foraeldet = (data, nu, s) => {
+  if (!data.hentet || nu - Date.parse(data.hentet) < 2 * TIME) return "";
+  return `<p class="em-advarsel">${s === "da" ? `Tallene er fra kl. ${klokken(data.hentet, s)}. Energinet svarer ikke lige nu.` : `The figures are from ${klokken(data.hentet, s)}. Energinet is not responding right now.`}</p>`;
+};
+
+function prisIndhold(pris, s) {
+  const da = s === "da";
+  const dele = [pris?.moms ? (da ? "inkl. moms" : "incl. VAT") : da ? "uden moms" : "excl. VAT"];
+  dele.push(pris?.tillaeg > 0 ? (da ? `og ${krPrKwh(pris.tillaeg, s)} i fast tillæg` : `and a fixed ${krPrKwh(pris.tillaeg, s)}`) : da ? "uden transport og afgift" : "excl. transport and tax");
+  return `${da ? "Spotpris" : "Spot price"} ${dele.join(da && pris?.tillaeg > 0 ? " " : ", ")}.`;
+}
+
+/** Elpris eller CO₂ time for time. felt: "pris" | "co2". */
+function soejler({ data, felt, dag = 0, valgt = null, faste = false, sprog: s, nu }) {
+  const da = s === "da";
+  const pris = felt === "pris";
+  const timer = timerFor(data, dag, nu).filter((t) => t[felt] != null);
+  if (!timer.length) {
+    return besked(dag === 1 && pris ? (da ? "Prisen for i morgen kommer kl. ca. 13." : "Tomorrow's prices arrive at about 13:00.") : da ? "Ingen tal for dagen endnu." : "No figures for this day yet.");
+  }
+  const farve = farver(timer.map((t) => t[felt]), felt, faste);
+  const max = Math.max(SKALA[felt], ...timer.map((t) => t[felt]));
+  const start = timeStart(nu);
+  const maerker = new Set(Array.from({ length: Math.min(5, timer.length) }, (_, i, n = Math.min(5, timer.length)) => Math.round((i * (timer.length - 1)) / Math.max(n - 1, 1))));
+  const vis = (t) => (pris ? krPrKwh(t.pris, s) : `${tal(t.co2, s)} g ${CO2}/kWh`);
+  const note = (t) => (pris ? "" : t.co2Kilde === "maalt" ? (da ? " · målt" : " · measured") : da ? " · prognose" : " · forecast");
+  const v = timer.find((t) => t.tid === valgt);
+  const info = v
+    ? `<strong>${esc(vis(v))}</strong> ${da ? "kl." : "at"} ${klokken(v.tid, s)}${note(v)}`
+    : `<span class="em-hint">${pris ? (da ? "Tryk på en søjle for at se prisen" : "Tap a bar to see the price") : da ? `Tryk på en søjle for at se ${CO2} for timen` : `Tap a bar to see ${CO2} for the hour`}</span>`;
+  const g = FASTE[felt];
+  const noegle = faste
+    ? pris
+      ? da ? `Grøn til og med ${krPrKwh(g.groen, s)}, gul til ${kr(g.gul, s)}, rød over.` : `Green up to ${krPrKwh(g.groen, s)}, yellow up to ${kr(g.gul, s)}, red above.`
+      : da ? `Grøn til og med ${g.groen} g ${CO2}/kWh, gul til ${g.gul} g, rød over.` : `Green up to ${g.groen} g ${CO2}/kWh, yellow up to ${g.gul} g, red above.`
+    : pris
+      ? da ? "Grøn: dagens billigste tredjedel af timerne. Rød: den dyreste tredjedel." : "Green: the cheapest third of the day's hours. Red: the most expensive third."
+      : da ? `Grøn: dagens grønneste tredjedel af timerne. Rød: den tredjedel med mest ${CO2}.` : `Green: the greenest third of the day's hours. Red: the third with the most ${CO2}.`;
+
+  return `
+    <div class="em-info" aria-live="polite">${info}</div>
+    <div class="em-graf">${timer.map((t, i) => {
+      const ms = Date.parse(t.tid);
+      const erNu = ms === start;
+      return `<button type="button" data-tid="${esc(t.tid)}" class="em-soejle${ms < start ? " em-gaaet" : ""}${t.tid === valgt ? " em-valgt" : ""}" aria-pressed="${t.tid === valgt}" aria-label="${esc(`${da ? "Kl." : "At"} ${klokken(t.tid, s)}: ${vis(t)}${note(t)}`)}">
+        ${erNu ? `<span class="em-nu">${da ? "Nu" : "Now"}</span>` : ""}<span class="em-fyld" style="height:${Math.max(3, (Math.max(0, t[felt]) / max) * 100).toFixed(1)}%;background:${farve(t[felt])}"></span>
+        ${maerker.has(i) ? `<span class="em-akse">${klokken(t.tid, s)}</span>` : ""}</button>`;
+    }).join("")}</div>
+    <p class="em-note">${noegle} <button type="button" class="em-link" data-faste="${faste ? "" : "1"}">${faste ? (da ? "Brug dagens egne farver" : "Use the day's own colours") : da ? "Brug faste grænser" : "Use fixed thresholds"}</button></p>
+    ${niveauLinje(data, felt, dag, nu, s)}
+    ${vindueLinje(data, felt, nu, s)}`;
+}
+
+function niveauLinje(data, felt, dag, nu, s) {
+  const n = dagNiveau(data, felt, dag, nu);
+  if (!n) return "";
+  const da = s === "da";
+  const ord = felt === "pris"
+    ? { hoej: da ? "dyr" : "expensive", lav: da ? "billig" : "cheap", normal: da ? "normal" : "normal" }
+    : { hoej: da ? `høj ${CO2}-udledning` : `high ${CO2} emissions`, lav: da ? `lav ${CO2}-udledning` : `low ${CO2} emissions`, normal: da ? `normal ${CO2}-udledning` : `normal ${CO2} emissions` };
+  const forskel = n.procent === 0
+    ? da ? "som snittet for de seneste 30 dage" : "the same as the 30-day average"
+    : da
+      ? `${procent(Math.abs(n.procent), s, 0)} ${n.procent < 0 ? "under" : "over"} snittet for de seneste 30 dage`
+      : `${procent(Math.abs(n.procent), s, 0)} ${n.procent < 0 ? "below" : "above"} the 30-day average`;
+  return `<p class="em-linje">${da ? "Dagen som helhed" : "The day as a whole"}: ${ord[n.niveau]}, ${forskel}.</p>`;
+}
+
+function vindueLinje(data, felt, nu, s) {
+  const v = bedsteVindue(data, felt, nu);
+  if (!v) return "";
+  const da = s === "da";
+  const navn = felt === "pris" ? (da ? "Billigste 3 timer i træk" : "Cheapest 3 hours in a row") : da ? "Grønneste 3 timer i træk" : "Greenest 3 hours in a row";
+  const hvornaar = `${dagNavn(v.fra, nu, s)} ${da ? "kl." : "at"} ${dansk(v.fra).time}–${dansk(v.til).time}`;
+  return `<p class="em-bund">${navn}: <strong>${hvornaar}</strong> · ${felt === "pris" ? krPrKwh(v.snit, s) : `${tal(v.snit, s)} g`}</p>`;
+}
+
+function dagVaelger(dag, s) {
+  const da = s === "da";
+  return `<div class="em-faner" role="group" aria-label="${da ? "Dag" : "Day"}">${[[0, da ? "I dag" : "Today"], [1, da ? "I morgen" : "Tomorrow"]].map(([d, n]) => `<button type="button" data-dag="${d}" aria-pressed="${d === dag}">${n}</button>`).join("")}</div>`;
+}
+
+export function donut(kilder, midt, label, s) {
+  const r = 52;
+  const o = 2 * Math.PI * r;
+  const sum = kilder.reduce((a, k) => a + k.andel, 0) || 1;
+  let foer = 0;
+  const buer = kilder.map((k) => {
+    const l = (k.andel / sum) * o;
+    const bue = `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${KILDER[k.kilde]?.farve || INGEN}" stroke-width="16" stroke-dasharray="${l.toFixed(2)} ${(o - l).toFixed(2)}" stroke-dashoffset="${(-foer).toFixed(2)}" transform="rotate(-90 60 60)"/>`;
+    foer += l;
+    return bue;
+  }).join("");
+  return `<div class="em-donut"><svg viewBox="0 0 120 120" aria-hidden="true">${buer}</svg><div><strong>${procent(midt, s)}</strong><span>${label}</span></div></div>`;
+}
+
+function mix(data, s) {
+  const da = s === "da";
+  if (!data.mix) return besked(da ? "Produktionen er ikke opgjort endnu." : "Production figures are not ready yet.");
+  const slut = new Date(Date.parse(data.mix.tid) + TIME).toISOString();
+  return `
+    <h3>${da ? "Produktionsmix" : "Production mix"}</h3>
+    ${donut(data.mix.kilder, data.mix.vedvarende, da ? "vedvarende" : "renewable", s)}
+    <ul class="em-liste">${data.mix.kilder.map((k) => `<li><i style="background:${KILDER[k.kilde]?.farve || INGEN}"></i>${KILDER[k.kilde]?.[s] || esc(k.kilde)} ${procent(k.andel, s)}</li>`).join("")}</ul>
+    <p class="em-note">${da ? `Opgjort for kl. ${dansk(data.mix.tid).time}–${dansk(slut).time}. Affald tæller ikke som vedvarende.` : `For ${dansk(data.mix.tid).time}–${dansk(slut).time}. Waste does not count as renewable.`}</p>`;
+}
+
+function noegletal(data, nu, s) {
+  const da = s === "da";
+  const [b, g] = [bedsteTime(data, "pris", nu), bedsteTime(data, "co2", nu)];
+  const co2 = data.co2Nu ?? (data.timer || []).find((t) => Date.parse(t.tid) === timeStart(nu))?.co2;
+  const felt = (navn, v, under) => `<div><span>${navn}</span><strong>${v}</strong><em>${under}</em></div>`;
+  return `
+    <h3>${da ? "Nøgletal" : "Key figures"}</h3>
+    <div class="em-tal">
+      ${felt(da ? "Billigste time" : "Cheapest hour", b ? kr(b.pris, s) : "-", b ? `${dagNavn(b.tid, nu, s)} ${da ? "kl." : "at"} ${klokken(b.tid, s)}` : "")}
+      ${felt(da ? "Vedvarende" : "Renewable", data.mix ? procent(data.mix.vedvarende, s) : "-", da ? "af produktionen" : "of production")}
+      ${felt(`${CO2} ${da ? "lige nu" : "right now"}`, co2 != null ? `${tal(co2, s)} g` : "-", da ? "pr. kWh" : "per kWh")}
+      ${felt(da ? "Grønneste time" : "Greenest hour", g ? klokken(g.tid, s) : "-", g ? `${dagNavn(g.tid, nu, s)} · ${tal(g.co2, s)} g` : "")}
+    </div>`;
+}
+
+export const MODULER = {
+  elpris: { da: "Elpris time for time", en: "Power price hour by hour" },
+  co2: { da: `${CO2} time for time`, en: `${CO2} hour by hour` },
+  mix: { da: "Elnettet lige nu", en: "The grid right now" },
+};
+
+/**
+ * HTML for ét modul.
+ * @param {"elpris"|"co2"|"mix"} modul
+ * @param {object|null} data   dataformatet, { fejl } eller null (hentes)
+ * @param {{ sprog?: string, titel?: string, dag?: 0|1, valgt?: string|null, faste?: boolean, nu?: number, mix?: boolean, noegletal?: boolean }} [valg]
+ */
+export function tegn(modul, data, valg = {}) {
+  const s = valg.sprog === "da" ? "da" : "en";
+  const nu = valg.nu ?? Date.now();
+  const titel = valg.titel ?? MODULER[modul][s];
+  const mgl = mangler(data, s);
+  if (mgl) return ramme(titel, besked(mgl), null, s);
+  if (modul === "mix") {
+    const dele = [valg.mix !== false && mix(data, s), valg.noegletal !== false && noegletal(data, nu, s) + `<p class="em-note">${prisIndhold(data.pris, s)}</p>`].filter(Boolean);
+    return ramme(titel, foraeldet(data, nu, s) + dele.join('<hr>'), data, s);
+  }
+  const felt = modul === "elpris" ? "pris" : "co2";
+  const dag = valg.dag === 1 ? 1 : 0;
+  return ramme(titel, dagVaelger(dag, s) + foraeldet(data, nu, s) + soejler({ data, felt, dag, valgt: valg.valgt, faste: valg.faste, sprog: s, nu }) + (felt === "pris" ? `<p class="em-note">${prisIndhold(data.pris, s)}</p>` : ""), data, s);
+}
+
+// Farver og skrift kan sættes udefra med --em-*. Ellers følges Home Assistants tema.
+export const CSS = `
+  .em { --em-tekst: var(--primary-text-color, #111); --em-daempet: var(--secondary-text-color, #666); --em-svag: var(--disabled-text-color, #aaa); --em-streg: var(--divider-color, #ddd);
+    padding: 20px; color: var(--em-tekst); font-size: 14px; line-height: 1.5; container-type: inline-size; }
+  .em * { box-sizing: border-box; }
+  .em h2 { margin: 0 0 12px; font-size: 14px; line-height: 1.3; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  .em h3 { margin: 0 0 10px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--em-daempet); }
+  .em p { margin: 8px 0 0; }
+  .em hr { border: 0; border-top: 1px dashed var(--em-streg); margin: 18px 0; }
+  .em button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  .em button:focus-visible { outline: 2px solid var(--primary-color, #16a34a); outline-offset: 2px; }
+  .em-tom { color: var(--em-daempet); }
+  .em-advarsel { color: var(--warning-color, #b45309); }
+  .em-faner { display: inline-flex; border: 1px solid var(--em-streg); margin-bottom: 12px; }
+  .em .em-faner button { padding: 6px 12px; font-size: 12px; font-weight: 700; color: var(--em-daempet); }
+  .em .em-faner button + button { border-left: 1px solid var(--em-streg); }
+  .em .em-faner button[aria-pressed="true"] { background: var(--em-tekst); color: var(--card-background-color, #fff); }
+  .em-info { min-height: 22px; }
+  .em-hint { color: var(--em-daempet); }
+  .em-graf { display: flex; gap: 2px; height: 150px; margin-bottom: 30px; }
+  .em .em-soejle { position: relative; flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+  .em-fyld { display: block; width: 100%; border-radius: 3px 3px 0 0; }
+  .em-gaaet .em-fyld { opacity: .35; }
+  .em-valgt .em-fyld, .em-soejle:hover .em-fyld { opacity: 1; box-shadow: 0 0 0 2px var(--em-tekst); }
+  .em-nu { align-self: center; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 3px; }
+  .em-akse { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); font-size: 11px; line-height: 1; color: var(--em-daempet); white-space: nowrap; }
+  .em-soejle:first-child .em-akse { left: 0; transform: none; }
+  .em-soejle:last-child .em-akse { left: auto; right: 0; transform: none; }
+  .em .em-note { color: var(--em-daempet); font-size: 13px; }
+  .em .em-link { color: var(--em-tekst); text-decoration: underline; text-underline-offset: 2px; }
+  .em .em-bund { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--em-streg); color: var(--em-daempet); }
+  .em-bund strong, .em-info strong { color: var(--em-tekst); }
+  .em .em-kilde { margin-top: 14px; font-size: 11px; color: var(--em-daempet); }
+  .em-kilde a { color: inherit; }
+  .em-donut { position: relative; width: 160px; height: 160px; margin: 0 auto 14px; }
+  .em-donut svg { display: block; width: 100%; height: 100%; }
+  .em-donut div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; }
+  .em-donut strong { font-size: 25px; }
+  .em-donut span { font-size: 12px; color: var(--em-daempet); }
+  .em-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .em-liste i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 8px; }
+  .em-tal { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 16px; }
+  .em-tal div { display: flex; flex-direction: column; min-width: 0; }
+  .em-tal span { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--em-daempet); }
+  .em-tal strong { font-size: 26px; line-height: 1.25; white-space: nowrap; }
+  .em-tal em { font-style: normal; font-size: 13px; color: var(--em-daempet); }
+  @container (max-width: 270px) { .em-tal strong { font-size: 20px; } .em-graf { gap: 1px; } }
+`;

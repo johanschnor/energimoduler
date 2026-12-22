@@ -1,0 +1,13 @@
+{
+  "domain": "energimoduler",
+  "name": "Energimoduler",
+  "codeowners": ["@johanschnor"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "websocket_api"],
+  "documentation": "https://github.com/johanschnor/energimoduler",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/johanschnor/energimoduler/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

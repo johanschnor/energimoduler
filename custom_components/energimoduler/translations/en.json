@@ -1,0 +1,62 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Choose your area",
+        "description": "The figures come from Energinet. You do not need an account or a key.",
+        "data": {
+          "omraade": "Price area",
+          "moms": "Show the price including VAT",
+          "tillaeg": "Fixed addition"
+        },
+        "data_description": {
+          "tillaeg": "Optional. What is added to the spot price (transport, electricity tax and your supplier's fee), including VAT. Leave it at 0 to see the spot price only."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This area is already set up"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "How the price is shown",
+        "data": {
+          "moms": "Show the price including VAT",
+          "tillaeg": "Fixed addition"
+        },
+        "data_description": {
+          "tillaeg": "Optional. What is added to the spot price (transport, electricity tax and your supplier's fee), including VAT. Leave it at 0 to see the spot price only."
+        }
+      }
+    }
+  },
+  "selector": {
+    "omraade": {
+      "options": {
+        "DK1": "West of the Great Belt (DK1)",
+        "DK2": "East of the Great Belt (DK2)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "elpris": {
+        "name": "Power price"
+      },
+      "co2": {
+        "name": "CO₂"
+      },
+      "vedvarende": {
+        "name": "Renewable"
+      },
+      "billigste_time": {
+        "name": "Cheapest hour"
+      },
+      "groenneste_time": {
+        "name": "Greenest hour"
+      }
+    }
+  }
+}

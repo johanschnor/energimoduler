@@ -1,0 +1,62 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Vælg dit område",
+        "description": "Tallene kommer fra Energinet. Du skal ikke bruge en konto eller en nøgle.",
+        "data": {
+          "omraade": "Prisområde",
+          "moms": "Vis prisen med moms",
+          "tillaeg": "Fast tillæg"
+        },
+        "data_description": {
+          "tillaeg": "Valgfrit. Det, der kommer oveni spotprisen (transport, elafgift og elselskabets tillæg), inklusive moms. Lad det stå på 0 for kun at se spotprisen."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Området er allerede sat op"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Sådan vises prisen",
+        "data": {
+          "moms": "Vis prisen med moms",
+          "tillaeg": "Fast tillæg"
+        },
+        "data_description": {
+          "tillaeg": "Valgfrit. Det, der kommer oveni spotprisen (transport, elafgift og elselskabets tillæg), inklusive moms. Lad det stå på 0 for kun at se spotprisen."
+        }
+      }
+    }
+  },
+  "selector": {
+    "omraade": {
+      "options": {
+        "DK1": "Vest for Storebælt (DK1)",
+        "DK2": "Øst for Storebælt (DK2)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "elpris": {
+        "name": "Elpris"
+      },
+      "co2": {
+        "name": "CO₂"
+      },
+      "vedvarende": {
+        "name": "Vedvarende"
+      },
+      "billigste_time": {
+        "name": "Billigste time"
+      },
+      "groenneste_time": {
+        "name": "Grønneste time"
+      }
+    }
+  }
+}
