@@ -127,6 +127,8 @@ function prisIndhold(pris, s) {
   return `${da ? "Spotpris" : "Spot price"} ${dele.join(da && pris?.tillaeg > 0 ? " " : ", ")}.`;
 }
 
+const mereKnap = (mere, s) => `<button type="button" class="em-mere" data-mere="${mere ? "" : "1"}" aria-expanded="${mere}">${mere ? (s === "da" ? "Skjul forklaring ▲" : "Hide details ▲") : s === "da" ? "Forklaring ▼" : "Details ▼"}</button>`;
+
 /** Elpris eller CO₂ time for time. felt: "pris" | "co2". */
 function soejler({ data, felt, dag = 0, valgt = null, faste = false, mere = false, sprog: s, nu }) {
   const da = s === "da";
@@ -168,7 +170,7 @@ function soejler({ data, felt, dag = 0, valgt = null, faste = false, mere = fals
         ${erNu ? `<span class="em-nu">${da ? "Nu" : "Now"}</span>` : ""}<span class="em-fyld" style="height:${Math.max(3, (Math.max(0, t[felt]) / max) * 100).toFixed(1)}%;background:${farve(t[felt])}"></span>
         ${maerker.has(i) ? `<span class="em-akse">${klokken(t.tid, s)}</span>` : ""}</button>`;
     }).join("")}</div>
-    <button type="button" class="em-mere" data-mere="${mere ? "" : "1"}" aria-expanded="${mere}">${mere ? (da ? "Skjul forklaring ▲" : "Hide details ▲") : da ? "Forklaring ▼" : "Details ▼"}</button>
+    ${mereKnap(mere, s)}
     ${mere ? `<p class="em-note">${noegle} <button type="button" class="em-link" data-faste="${faste ? "" : "1"}">${faste ? (da ? "Brug dagens egne farver" : "Use the day's own colours") : da ? "Brug faste grænser" : "Use fixed thresholds"}</button></p>
     ${niveauLinje(data, felt, dag, nu, s)}
     ${vindueLinje(data, felt, nu, s)}
@@ -212,22 +214,21 @@ export function donut(kilder, midt, label, s) {
   let foer = 0;
   const buer = kilder.map((k) => {
     const l = (k.andel / sum) * o;
-    const bue = `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${KILDER[k.kilde]?.farve || INGEN}" stroke-width="16" stroke-dasharray="${l.toFixed(2)} ${(o - l).toFixed(2)}" stroke-dashoffset="${(-foer).toFixed(2)}" transform="rotate(-90 60 60)"/>`;
+    const bue = `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${KILDER[k.kilde]?.farve || INGEN}" stroke-width="14" stroke-dasharray="${l.toFixed(2)} ${(o - l).toFixed(2)}" stroke-dashoffset="${(-foer).toFixed(2)}" transform="rotate(-90 60 60)"/>`;
     foer += l;
     return bue;
   }).join("");
   return `<div class="em-donut"><svg viewBox="0 0 120 120" aria-hidden="true">${buer}</svg><div><strong>${procent(midt, s)}</strong><span>${label}</span></div></div>`;
 }
 
+const mixTimer = (data, s) => `${s === "da" ? "kl. " : ""}${dansk(data.mix.tid).time}–${dansk(Date.parse(data.mix.tid) + TIME).time}`;
+
 function mix(data, s) {
   const da = s === "da";
   if (!data.mix) return besked(da ? "Produktionen er ikke opgjort endnu." : "Production figures are not ready yet.");
-  const slut = new Date(Date.parse(data.mix.tid) + TIME).toISOString();
-  return `
-    <h3>${da ? "Produktionsmix" : "Production mix"}</h3>
+  return `<div class="em-mix">
     ${donut(data.mix.kilder, data.mix.vedvarende, da ? "vedvarende" : "renewable", s)}
-    <ul class="em-liste">${data.mix.kilder.map((k) => `<li><i style="background:${KILDER[k.kilde]?.farve || INGEN}"></i>${KILDER[k.kilde]?.[s] || esc(k.kilde)} ${procent(k.andel, s)}</li>`).join("")}</ul>
-    <p class="em-note">${da ? `Opgjort for kl. ${dansk(data.mix.tid).time}–${dansk(slut).time}. Affald tæller ikke som vedvarende.` : `For ${dansk(data.mix.tid).time}–${dansk(slut).time}. Waste does not count as renewable.`}</p>`;
+    <ul class="em-liste">${data.mix.kilder.map((k) => `<li><i style="background:${KILDER[k.kilde]?.farve || INGEN}"></i><span>${KILDER[k.kilde]?.[s] || esc(k.kilde)}</span><b>${procent(k.andel, s)}</b></li>`).join("")}</ul></div>`;
 }
 
 function noegletal(data, nu, s) {
@@ -235,14 +236,24 @@ function noegletal(data, nu, s) {
   const [b, g] = [bedsteTime(data, "pris", nu), bedsteTime(data, "co2", nu)];
   const co2 = data.co2Nu ?? (data.timer || []).find((t) => Date.parse(t.tid) === timeStart(nu))?.co2;
   const felt = (navn, v, under) => `<div><span>${navn}</span><strong>${v}</strong><em>${under}</em></div>`;
-  return `
-    <h3>${da ? "Nøgletal" : "Key figures"}</h3>
-    <div class="em-tal">
+  return `<div class="em-tal">
       ${felt(da ? "Billigste time" : "Cheapest hour", b ? kr(b.pris, s) : "-", b ? `${dagNavn(b.tid, nu, s)} ${da ? "kl." : "at"} ${klokken(b.tid, s)}` : "")}
       ${felt(da ? "Vedvarende" : "Renewable", data.mix ? procent(data.mix.vedvarende, s) : "-", da ? "af produktionen" : "of production")}
       ${felt(`${CO2} ${da ? "lige nu" : "right now"}`, co2 != null ? `${tal(co2, s)} g` : "-", da ? "pr. kWh" : "per kWh")}
       ${felt(da ? "Grønneste time" : "Greenest hour", g ? klokken(g.tid, s) : "-", g ? `${dagNavn(g.tid, nu, s)} · ${tal(g.co2, s)} g` : "")}
     </div>`;
+}
+
+/** Elnettet lige nu: mix og nøgletal. Noterne står under forklaringen som på de andre kort. */
+function elnet(data, { visMix, visTal, mere, sprog: s, nu }) {
+  const da = s === "da";
+  const noter = [
+    data.mix && (visMix || visTal) && (da ? `Produktionen er opgjort for ${mixTimer(data, s)}. Affald tæller ikke som vedvarende.` : `Production is for ${mixTimer(data, s)}. Waste does not count as renewable.`),
+    visTal && prisIndhold(data.pris, s),
+  ].filter(Boolean);
+  return `${visMix ? mix(data, s) : ""}${visTal ? noegletal(data, nu, s) : ""}
+    ${mereKnap(mere, s)}
+    ${mere ? noter.map((n) => `<p class="em-note">${n}</p>`).join("") + kildeLinje(data, s) : ""}`;
 }
 
 export const MODULER = {
@@ -264,8 +275,9 @@ export function tegn(modul, data, valg = {}) {
   const mgl = mangler(data, s);
   if (mgl) return ramme(titel, besked(mgl), null, s);
   if (modul === "mix") {
-    const dele = [valg.mix !== false && mix(data, s), valg.noegletal !== false && noegletal(data, nu, s) + `<p class="em-note">${prisIndhold(data.pris, s)}</p>`].filter(Boolean);
-    return ramme(titel, foraeldet(data, nu, s) + dele.join('<hr>'), data, s);
+    const visMix = valg.mix !== false;
+    const kl = visMix && data.mix ? `<span class="em-tid">${mixTimer(data, s)}</span>` : "";
+    return ramme(titel, foraeldet(data, nu, s) + elnet(data, { visMix, visTal: valg.noegletal !== false, mere: valg.mere, sprog: s, nu }), null, s, kl);
   }
   const felt = modul === "elpris" ? "pris" : "co2";
   const dag = valg.dag === 1 ? 1 : 0;
@@ -280,9 +292,7 @@ export const CSS = `
   .em * { box-sizing: border-box; }
   .em header { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 10px; }
   .em h2 { margin: 0; font-size: 14px; line-height: 1.3; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
-  .em h3 { margin: 0 0 10px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--em-daempet); }
   .em p { margin: 8px 0 0; }
-  .em hr { border: 0; border-top: 1px dashed var(--em-streg); margin: 18px 0; }
   .em button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
   .em button:focus-visible { outline: 2px solid var(--primary-color, #16a34a); outline-offset: 2px; }
   .em-tom { color: var(--em-daempet); }
@@ -309,17 +319,22 @@ export const CSS = `
   .em-bund strong, .em-info strong { color: var(--em-tekst); }
   .em .em-kilde { margin-top: 14px; font-size: 11px; color: var(--em-daempet); }
   .em-kilde a { color: inherit; }
-  .em-donut { position: relative; width: 160px; height: 160px; margin: 0 auto 14px; }
+  .em-tid { margin-left: auto; font-size: 12px; color: var(--em-daempet); white-space: nowrap; }
+  .em-mix { display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }
+  .em-donut { position: relative; flex: none; width: 104px; height: 104px; }
   .em-donut svg { display: block; width: 100%; height: 100%; }
   .em-donut div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; }
-  .em-donut strong { font-size: 25px; }
-  .em-donut span { font-size: 12px; color: var(--em-daempet); }
-  .em-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-  .em-liste i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 8px; }
-  .em-tal { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 16px; }
+  .em-donut strong { font-size: 16px; }
+  .em-donut span { font-size: 10px; color: var(--em-daempet); }
+  .em-liste { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0; font-size: 13px; line-height: 1.55; }
+  .em-liste li { display: flex; align-items: baseline; gap: 8px; }
+  .em-liste i { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+  .em-liste span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .em-liste b { font-weight: 600; white-space: nowrap; }
+  .em-tal { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-bottom: 10px; line-height: 1.35; }
   .em-tal div { display: flex; flex-direction: column; min-width: 0; }
-  .em-tal span { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--em-daempet); }
-  .em-tal strong { font-size: 26px; line-height: 1.25; white-space: nowrap; }
-  .em-tal em { font-style: normal; font-size: 13px; color: var(--em-daempet); }
-  @container (max-width: 270px) { .em-tal strong { font-size: 20px; } .em-graf { gap: 1px; } }
+  .em-tal span, .em-tal em { font-style: normal; font-size: 12px; color: var(--em-daempet); }
+  .em-tal strong { font-size: 17px; white-space: nowrap; }
+  @container (max-width: 285px) { .em-mix { flex-direction: column; align-items: stretch; gap: 10px; } .em-donut { align-self: center; } }
+  @container (max-width: 270px) { .em-graf { gap: 1px; } }
 `;

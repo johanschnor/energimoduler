@@ -60,7 +60,10 @@ test("danske tal bruger komma, engelske punktum", () => {
 });
 
 test("affald nævnes som ikke vedvarende, og timen for mixet står der", () => {
-  assert.match(tekst(vis("mix")), /Opgjort for kl\. 19–20\. Affald tæller ikke/);
+  assert.match(tekst(vis("mix", { mere: true })), /opgjort for kl\. 19–20\. Affald tæller ikke/);
+  // Uden forklaringen står timen stadig ved titlen, men noter og kilde er væk.
+  assert.match(tekst(vis("mix")), /kl\. 19–20/);
+  assert.doesNotMatch(tekst(vis("mix")), /Affald tæller|Spotpris|Kilde:/);
 });
 
 test("prisen siger, hvad den dækker", () => {

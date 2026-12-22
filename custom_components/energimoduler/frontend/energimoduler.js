@@ -29,7 +29,7 @@ function lavKort(modul) {
       const felter = ["omraade", "titel", ...(modul === "mix" ? ["mix", "noegletal"] : [])];
       return { schema: felter.map((f) => SKEMA[f]), computeLabel: (f) => NAVNE[sidensSprog()][f.name] };
     }
-    getCardSize() { return modul === "mix" ? 9 : 4; }
+    getCardSize() { return modul === "mix" ? 5 : 4; }
     getGridOptions() { return { columns: 12, min_columns: 6 }; }
 
     setConfig(config) {
