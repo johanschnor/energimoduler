@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 DOMAIN = "energimoduler"
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 
 CONF_OMRAADE = "omraade"
 CONF_MOMS = "moms"

@@ -420,10 +420,11 @@ export const CSS = `
   .em-tal strong { font-size: 17px; white-space: nowrap; }
   .em-log { list-style: none; margin: 0 0 6px; padding: 0; font-size: 13px; line-height: 1.4; }
   .em-log li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--em-streg); }
-  .em-log strong { font-weight: 600; }
+  .em-log strong { font-weight: 600; white-space: nowrap; }
   .em-log span { font-size: 12px; color: var(--em-daempet); white-space: nowrap; }
   .em-log div { display: flex; flex-direction: column; }
-  .em-log .em-hoejre { text-align: right; }
+  .em-log .em-hoejre { text-align: right; min-width: 0; }
+  .em-log .em-hoejre span { white-space: normal; }
   .em-log b { color: ${GROEN}; font-weight: 600; }
   .em-bjaelke { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 8px 0 12px; background: var(--em-streg); }
   .em-bjaelke i { display: block; }
