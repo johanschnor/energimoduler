@@ -1,24 +1,27 @@
 // Kortene til Home Assistant. Tallene kommer fra integrationen (websocket.py),
 // og selve tegningen ligger i visning.js.
 
-import { CSS, MODULER, tegn } from "./visning.js";
+import { BIL, CSS, MODULER, tegn } from "./visning.js";
 
 const FASTE = "energimoduler-faste-farver";
 const laesFaste = () => { try { return localStorage.getItem(FASTE) === "1"; } catch { return false; } };
 
 const SKEMA = {
   omraade: { name: "omraade", selector: { select: { mode: "dropdown", options: [{ value: "DK1", label: "DK1" }, { value: "DK2", label: "DK2" }] } } },
+  bil: { name: "bil", selector: { text: {} } },
   titel: { name: "titel", selector: { text: {} } },
   mix: { name: "mix", default: true, selector: { boolean: {} } },
   noegletal: { name: "noegletal", default: true, selector: { boolean: {} } },
 };
 const NAVNE = {
-  da: { omraade: "Prisområde", titel: "Overskrift", mix: "Vis produktionsmix", noegletal: "Vis nøgletal" },
-  en: { omraade: "Price area", titel: "Title", mix: "Show production mix", noegletal: "Show key figures" },
+  da: { bil: "Bilens navn (hvis du har flere)", omraade: "Prisområde", titel: "Overskrift", mix: "Vis produktionsmix", noegletal: "Vis nøgletal" },
+  en: { bil: "Name of the car (if you have more than one)", omraade: "Price area", titel: "Title", mix: "Show production mix", noegletal: "Show key figures" },
 };
 const sidensSprog = () => (document.querySelector("home-assistant")?.hass?.language === "da" ? "da" : "en");
 
 function lavKort(modul) {
+  // Et bilkort følger en bil, de andre et prisområde.
+  const [emne, kommando] = BIL.includes(modul) ? ["bil", "energimoduler/abonner_bil"] : ["omraade", "energimoduler/abonner"];
   return class extends HTMLElement {
     #hass; #config = {}; #data = null; #afmeld = null; #forsoeg = 0; #ur = null; #html = "";
     #valg = { dag: 0, valgt: null, mere: false };
@@ -26,17 +29,17 @@ function lavKort(modul) {
 
     static getStubConfig() { return {}; }
     static getConfigForm() {
-      const felter = ["omraade", "titel", ...(modul === "mix" ? ["mix", "noegletal"] : [])];
+      const felter = [emne, "titel", ...(modul === "mix" ? ["mix", "noegletal"] : [])];
       return { schema: felter.map((f) => SKEMA[f]), computeLabel: (f) => NAVNE[sidensSprog()][f.name] };
     }
-    getCardSize() { return modul === "mix" ? 5 : 4; }
+    getCardSize() { return modul === "mix" || modul === "ladninger" ? 5 : modul === "hjemme-ude" ? 3 : 4; }
     getGridOptions() { return { columns: 12, min_columns: 6 }; }
 
     setConfig(config) {
       if (config.omraade && !["DK1", "DK2"].includes(config.omraade)) throw new Error("omraade: DK1 / DK2");
-      const nytOmraade = config.omraade !== this.#config.omraade;
+      const nytEmne = config[emne] !== this.#config[emne];
       this.#config = config;
-      if (nytOmraade && this.#afmeld) { this.#stop(); this.#start(); }
+      if (nytEmne && this.#afmeld) { this.#stop(); this.#start(); }
       this.#tegn();
     }
 
@@ -64,7 +67,7 @@ function lavKort(modul) {
     #start() {
       if (this.#afmeld || !this.#hass || !this.isConnected) return;
       const nr = ++this.#forsoeg;
-      const besked = { type: "energimoduler/abonner", ...(this.#config.omraade && { omraade: this.#config.omraade }) };
+      const besked = { type: kommando, ...(this.#config[emne] && { [emne]: String(this.#config[emne]) }) };
       this.#afmeld = this.#hass.connection.subscribeMessage((d) => {
         if (nr !== this.#forsoeg) return;
         this.#data = d;
@@ -110,6 +113,8 @@ function lavKort(modul) {
 const BESKRIVELSE = {
   elpris: ["Elprisen i dag og i morgen som søjler, og de billigste timer.", "Today's and tomorrow's power price as bars, and the cheapest hours."],
   co2: ["CO₂ fra strømmen i dag og i morgen, og de grønneste timer.", "CO₂ from the power grid today and tomorrow, and the greenest hours."],
+  ladninger: ["Månedens ladninger med kWh, pris og CO₂, og de seneste ladninger.", "This month's charges with kWh, cost and CO₂, and the latest charges."],
+  "hjemme-ude": ["Hvor stor en del af årets ladninger der var hjemme.", "How many of this year's charges were at home."],
   mix: ["Hvor strømmen kommer fra, og fire nøgletal.", "Where the power comes from, and four key figures."],
 };
 

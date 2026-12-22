@@ -110,6 +110,7 @@ const besked = (tekst) => `<p class="em-tom">${esc(tekst)}</p>`;
 function mangler(data, s) {
   const da = s === "da";
   if (!data) return da ? "Henter ..." : "Loading ...";
+  if (data.fejl === "ingen_bil") return da ? "Bilen er ikke fundet. Tilføj den under Indstillinger, Enheder og tjenester, Energimoduler." : "The car was not found. Add it under Settings, Devices & services, Energimoduler.";
   if (data.fejl === "ikke_sat_op") return da ? "Området er ikke sat op. Tilføj det under Indstillinger, Enheder og tjenester, Energimoduler." : "This area is not set up. Add it under Settings, Devices & services, Energimoduler.";
   if (data.fejl) return da ? "Der er ingen tal fra Energinet lige nu. Vi prøver igen om lidt." : "There are no figures from Energinet right now. We will try again shortly.";
   return null;
@@ -127,7 +128,7 @@ function prisIndhold(pris, s) {
   return `${da ? "Spotpris" : "Spot price"} ${dele.join(da && pris?.tillaeg > 0 ? " " : ", ")}.`;
 }
 
-const mereKnap = (mere, s) => `<button type="button" class="em-mere" data-mere="${mere ? "" : "1"}" aria-expanded="${mere}">${mere ? (s === "da" ? "Skjul forklaring ▲" : "Hide details ▲") : s === "da" ? "Forklaring ▼" : "Details ▼"}</button>`;
+const mereKnap = (mere, s, [vis, skjul] = s === "da" ? ["Forklaring ▼", "Skjul forklaring ▲"] : ["Details ▼", "Hide details ▲"]) => `<button type="button" class="em-mere" data-mere="${mere ? "" : "1"}" aria-expanded="${mere}">${mere ? skjul : vis}</button>`;
 
 /** Elpris eller CO₂ time for time. felt: "pris" | "co2". */
 function soejler({ data, felt, dag = 0, valgt = null, faste = false, mere = false, sprog: s, nu }) {
@@ -256,15 +257,91 @@ function elnet(data, { visMix, visTal, mere, sprog: s, nu }) {
     ${mere ? noter.map((n) => `<p class="em-note">${n}</p>`).join("") + kildeLinje(data, s) : ""}`;
 }
 
+// --- Bilen ---
+
+const KG = `kg ${CO2}`;
+const beloeb = (v, s) => (s === "da" ? `${tal(v, s, 0)}\u00a0kr.` : `DKK ${tal(v, s, 0)}`);
+const DATO = {};
+const datoTekst = (tid, s, valg) => (DATO[s + JSON.stringify(valg)] ||= new Intl.DateTimeFormat(lokal(s), { timeZone: "Europe/Copenhagen", ...valg })).format(new Date(tid));
+const klok = (tid, s) => datoTekst(tid, s, { hour: "2-digit", minute: "2-digit" });
+const STED = { hjemme: { da: "Hjemme", en: "Home", farve: GROEN }, ude: { da: "Ude", en: "Away", farve: GUL }, ukendt: { da: "Ukendt sted", en: "Unknown place", farve: INGEN } };
+const ladningerOrd = (n, s) => (s === "da" ? (n === 1 ? "ladning" : "ladninger") : n === 1 ? "charge" : "charges");
+
+const ingenLadninger = (data, s) => besked(s === "da"
+  ? `Ingen ladninger endnu. Loggen begyndte ${datoTekst(data.siden, s, { day: "numeric", month: "long" })} og fyldes, når bilen lader.`
+  : `No charges yet. The log started on ${datoTekst(data.siden, s, { day: "numeric", month: "long" })} and fills up when the car charges.`);
+
+function ladningRaekke(l, data, s) {
+  const da = s === "da";
+  const under = [data.stedKendt && STED[l.sted][s], l.kr != null && kr(l.kr, s), l.co2Kg != null && `${tal(l.co2Kg, s, 1)} ${KG}`].filter(Boolean).join(" · ");
+  return `<li><div><strong>${esc(datoTekst(l.start, s, { weekday: "short", day: "numeric", month: "short" }))}</strong><span>${klok(l.start, s)}–${l.igang ? ` <b>${da ? "Lader nu" : "Charging now"}</b>` : klok(l.slut, s)}</span></div>
+    <div class="em-hoejre"><strong>${tal(l.kwh, s, 1)} kWh</strong>${under ? `<span>${esc(under)}</span>` : ""}</div></li>`;
+}
+
+/** Månedens ladninger og de seneste. */
+function ladninger(data, { mere, sprog: s }) {
+  const da = s === "da";
+  if (!data.ladninger.length) return ingenLadninger(data, s);
+  const m = data.maaned;
+  const felt = (navn, v, under) => `<div><span>${navn}</span><strong>${v}</strong><em>${under}</em></div>`;
+  const delvis = (x) => x.sum != null && x.kwh < m.kwh - 0.05;
+  const noter = [
+    data.fastpris != null
+      ? da ? `Prisen er regnet med din faste pris på ${krPrKwh(data.fastpris, s)}.` : `The cost uses your fixed price of ${krPrKwh(data.fastpris, s)}.`
+      : da ? `Prisen er regnet time for time. ${prisIndhold(data.pris, s)}` : `The cost is calculated hour by hour. ${prisIndhold(data.pris, s)}`,
+    data.stedKendt && (da ? "Ladninger ude har ingen pris, fordi ladestanderen bestemmer den." : "Charges away from home have no cost, because the charging operator sets the price."),
+    delvis(m.kr) && (da ? `Månedens pris dækker ${tal(m.kr.kwh, s)} af ${tal(m.kwh, s)} kWh.` : `This month's cost covers ${tal(m.kr.kwh, s)} of ${tal(m.kwh, s)} kWh.`),
+    delvis(m.co2Kg) && (da ? `Månedens ${CO2} dækker ${tal(m.co2Kg.kwh, s)} af ${tal(m.kwh, s)} kWh.` : `This month's ${CO2} covers ${tal(m.co2Kg.kwh, s)} of ${tal(m.kwh, s)} kWh.`),
+    da ? `${CO2} er regnet ud fra elnettet i de timer, bilen ladede.` : `${CO2} is based on the power grid in the hours the car charged.`,
+  ].filter(Boolean);
+  return `<div class="em-tal">
+      ${felt(da ? "Ladninger" : "Charges", m.antal, da ? "denne måned" : "this month")}
+      ${felt(da ? "Ladet" : "Charged", `${tal(m.kwh, s)} kWh`, m.antal ? `${tal(m.kwh / m.antal, s)} kWh ${da ? "i snit" : "on average"}` : "")}
+      ${felt(da ? "Pris" : "Cost", m.kr.sum != null ? beloeb(m.kr.sum, s) : "-", m.kr.kwh > 0 ? krPrKwh(m.kr.sum / m.kr.kwh, s) : "")}
+      ${felt(CO2, m.co2Kg.sum != null ? `${tal(m.co2Kg.sum, s, 1)} kg` : "-", m.co2Kg.kwh > 0 ? `${tal((m.co2Kg.sum / m.co2Kg.kwh) * 1000, s)} g/kWh` : "")}
+    </div>
+    <ul class="em-log">${data.ladninger.slice(0, mere ? 20 : 3).map((l) => ladningRaekke(l, data, s)).join("")}</ul>
+    ${mereKnap(mere, s, data.ladninger.length > 3 ? (da ? ["Vis flere ▼", "Vis færre ▲"] : ["Show more ▼", "Show fewer ▲"]) : undefined)}
+    ${mere ? noter.map((n) => `<p class="em-note">${n}</p>`).join("") + kildeLinje(data, s) : ""}`;
+}
+
+/** Årets ladninger fordelt på hjemme og ude. */
+function hjemmeUde(data, { mere, sprog: s }) {
+  const da = s === "da";
+  const a = data.aar;
+  const kendt = a.hjemme.antal + a.ude.antal;
+  if (!data.stedKendt) return besked(da ? "Bilen har ingen sensor for stedet. Vælg en under Indstillinger, Enheder og tjenester, Energimoduler." : "The car has no location sensor. Choose one under Settings, Devices & services, Energimoduler.");
+  if (!kendt && !a.ukendt.antal) return ingenLadninger(data, s);
+  if (!kendt) return besked(da ? `Vi kender ikke stedet for årets ${a.ukendt.antal} ${ladningerOrd(a.ukendt.antal, s)} endnu.` : `The place of this year's ${a.ukendt.antal} ${ladningerOrd(a.ukendt.antal, s)} is not known yet.`);
+  const hjem = Math.round((a.hjemme.antal / kendt) * 100);
+  const ude = hjem < 50;
+  const kwh = a.hjemme.kwh + a.ude.kwh;
+  const andelKwh = kwh > 0 ? ((ude ? a.ude.kwh : a.hjemme.kwh) / kwh) * 100 : null;
+  return `<div class="em-info"><strong>${procent(ude ? 100 - hjem : hjem, s, 0)}</strong> ${ude ? (da ? `af ladningerne i ${a.aar} var ude` : `of charges in ${a.aar} were away`) : da ? `af ladningerne i ${a.aar} var hjemme` : `of charges in ${a.aar} were at home`}</div>
+    <div class="em-bjaelke" role="img" aria-label="${da ? `${hjem} % hjemme, ${100 - hjem} % ude` : `${hjem}% at home, ${100 - hjem}% away`}"><i style="width:${hjem}%;background:${GROEN}"></i><i style="width:${100 - hjem}%;background:${GUL}"></i></div>
+    <ul class="em-liste">${["hjemme", "ude", "ukendt"].filter((k) => k !== "ukendt" || a.ukendt.antal).map((k) => `<li><i style="background:${STED[k].farve}"></i><span>${STED[k][s]}</span><b>${a[k].antal} ${ladningerOrd(a[k].antal, s)} · ${tal(a[k].kwh, s)} kWh</b></li>`).join("")}</ul>
+    ${mereKnap(mere, s)}
+    ${mere ? [
+      andelKwh != null && (da ? `Målt i kWh er ${procent(andelKwh, s, 0)} ladet ${ude ? "ude" : "hjemme"}.` : `Measured in kWh, ${procent(andelKwh, s, 0)} was charged ${ude ? "away" : "at home"}.`),
+      a.ukendt.antal && (da ? "Ladninger med ukendt sted er ikke med i procenten." : "Charges with an unknown place are not included in the percentage."),
+      datoTekst(data.siden, s, { year: "numeric" }) === String(a.aar) && (da ? `Loggen begyndte ${datoTekst(data.siden, s, { day: "numeric", month: "long" })}.` : `The log started on ${datoTekst(data.siden, s, { day: "numeric", month: "long" })}.`),
+    ].filter(Boolean).map((n) => `<p class="em-note">${n}</p>`).join("") : ""}`;
+}
+
+/** Moduler, der viser bilens ladninger og ikke elnettet. */
+export const BIL = ["ladninger", "hjemme-ude"];
+
 export const MODULER = {
   elpris: { da: "Elpris", en: "Power price" },
   co2: { da: CO2, en: CO2 },
   mix: { da: "Elnettet lige nu", en: "The grid right now" },
+  ladninger: { da: "Mine ladninger", en: "My charges" },
+  "hjemme-ude": { da: "Hjemme eller ude", en: "Home or away" },
 };
 
 /**
  * HTML for ét modul.
- * @param {"elpris"|"co2"|"mix"} modul
+ * @param {"elpris"|"co2"|"mix"|"ladninger"|"hjemme-ude"} modul
  * @param {object|null} data   dataformatet, { fejl } eller null (hentes)
  * @param {{ sprog?: string, titel?: string, dag?: 0|1, valgt?: string|null, faste?: boolean, mere?: boolean, nu?: number, mix?: boolean, noegletal?: boolean }} [valg]
  */
@@ -274,6 +351,12 @@ export function tegn(modul, data, valg = {}) {
   const titel = valg.titel ?? MODULER[modul][s];
   const mgl = mangler(data, s);
   if (mgl) return ramme(titel, besked(mgl), null, s);
+  if (BIL.includes(modul)) {
+    const under = modul === "ladninger"
+      ? datoTekst(`${data.maaned.maaned}-15T12:00:00Z`, s, { month: "long", year: "numeric" })
+      : String(data.aar.aar);
+    return ramme(titel, (modul === "ladninger" ? ladninger : hjemmeUde)(data, { mere: valg.mere, sprog: s }), null, s, `<span class="em-tid">${esc(under)}</span>`);
+  }
   if (modul === "mix") {
     const visMix = valg.mix !== false;
     const kl = visMix && data.mix ? `<span class="em-tid">${mixTimer(data, s)}</span>` : "";
@@ -335,6 +418,15 @@ export const CSS = `
   .em-tal div { display: flex; flex-direction: column; min-width: 0; }
   .em-tal span, .em-tal em { font-style: normal; font-size: 12px; color: var(--em-daempet); }
   .em-tal strong { font-size: 17px; white-space: nowrap; }
+  .em-log { list-style: none; margin: 0 0 6px; padding: 0; font-size: 13px; line-height: 1.4; }
+  .em-log li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--em-streg); }
+  .em-log strong { font-weight: 600; }
+  .em-log span { font-size: 12px; color: var(--em-daempet); white-space: nowrap; }
+  .em-log div { display: flex; flex-direction: column; }
+  .em-log .em-hoejre { text-align: right; }
+  .em-log b { color: ${GROEN}; font-weight: 600; }
+  .em-bjaelke { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 8px 0 12px; background: var(--em-streg); }
+  .em-bjaelke i { display: block; }
   @container (max-width: 285px) { .em-mix { flex-direction: column; align-items: stretch; gap: 10px; } .em-donut { align-self: center; } }
   @container (max-width: 270px) { .em-graf { gap: 1px; } }
 `;

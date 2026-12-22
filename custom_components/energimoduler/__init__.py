@@ -14,7 +14,8 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN, SIGNAL_DATA, VERSION
+from .bil import lager
+from .const import DOMAIN, SIGNAL_BIL, SIGNAL_DATA, VERSION
 from .coordinator import EnergiCoordinator, EnergimodulerEntry
 from .websocket import registrer
 
@@ -39,6 +40,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EnergimodulerEntry) -> b
     coordinator = EnergiCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    await coordinator.biler.start()
 
     @callback
     def send() -> None:
@@ -54,6 +56,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EnergimodulerEntry) -> b
     entry.async_on_unload(entry.add_update_listener(_genindlaes))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     send()
+    async_dispatcher_send(hass, SIGNAL_BIL)
     return True
 
 
@@ -63,4 +66,12 @@ async def _genindlaes(hass: HomeAssistant, entry: EnergimodulerEntry) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: EnergimodulerEntry) -> bool:
     """Fjern området igen."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    await entry.runtime_data.biler.gem_nu()
+    return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: EnergimodulerEntry) -> None:
+    """Slet ladeloggene sammen med området."""
+    await lager(hass, entry.entry_id).async_remove()

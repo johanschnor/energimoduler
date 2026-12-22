@@ -36,3 +36,28 @@ Alle tidspunkter er UTC og timens begyndelse. Dagen er altid dansk.
 | `snit30` | Gennemsnit for de seneste 30 hele dage. |
 
 Mangler der tal, sendes `{ "fejl": "ikke_sat_op" }` eller `{ "fejl": "ingen_data" }`.
+
+## Bilen
+
+De to bilkort får deres eget format fra ladeloggen (`ladelog.py` og `bil.py`):
+
+```json
+{
+  "format": 1,
+  "navn": "Tesla",
+  "stedKendt": true,
+  "fastpris": null,
+  "pris": { "moms": true, "tillaeg": 0 },
+  "siden": "2026-03-02T10:00:00Z",
+  "maaned": { "maaned": "2026-12", "antal": 9, "kwh": 130.1, "kr": { "sum": 122.3, "kwh": 130.1 }, "co2Kg": { "sum": 12.5, "kwh": 130.1 } },
+  "aar": { "aar": 2026, "hjemme": { "antal": 89, "kwh": 1728 }, "ude": { "antal": 11, "kwh": 390 }, "ukendt": { "antal": 0, "kwh": 0 } },
+  "ladninger": [{ "start": "2026-12-22T23:21:00Z", "slut": "2026-12-22T23:40:00Z", "kwh": 3.4, "sted": "hjemme", "kr": 5.1, "co2Kg": 0.52, "igang": true }],
+  "kilde": { "navn": "Energinet, Energi Data Service", "url": "https://www.energidataservice.dk", "licens": "CC BY 4.0" }
+}
+```
+
+- `ladninger` er de seneste 20 med den nyeste først. `igang` findes kun på den, der ikke er skrevet i loggen endnu.
+- `sted` er `hjemme`, `ude` eller `ukendt`. `stedKendt` er falsk, når bilen ikke har en sensor for stedet; så er alt `hjemme`.
+- `kr` og `co2Kg` er `null`, når de ikke kan regnes helt ud. I `maaned` siger `kwh` ved siden af summen, hvor meget den dækker.
+- Måned og år følger dansk tid og ladningens start.
+- Fejl: `{ "fejl": "ingen_bil" }`.

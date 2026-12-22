@@ -32,6 +32,60 @@
       }
     }
   },
+  "config_subentries": {
+    "bil": {
+      "entry_type": "Car",
+      "initiate_flow": {
+        "user": "Add car",
+        "reconfigure": "Edit car"
+      },
+      "step": {
+        "user": {
+          "title": "Add your car",
+          "description": "Choose sensors you already have in Home Assistant, from the car or the charger. If you have the Clever integration, its sensors are already selected. The log starts today and is stored only on your system.",
+          "data": {
+            "navn": "Name",
+            "energi": "Energy charged",
+            "lader": "Charging now",
+            "sted": "Where the car is",
+            "fastpris": "Fixed price at home"
+          },
+          "data_description": {
+            "navn": "For example the model. The cards use the name if you have more than one car.",
+            "energi": "The sensor that counts kWh. It may start over with each charge or count the total, but not start over every day.",
+            "lader": "Optional. A sensor showing whether the car is charging. It makes the start time more precise.",
+            "sted": "Optional. A sensor showing whether the car is at home. Leave it empty if the figures come from your charger at home. All charges then count as home.",
+            "fastpris": "Optional. Your own price per kWh. Leave it empty to use the hourly power price."
+          }
+        },
+        "reconfigure": {
+          "title": "Edit car",
+          "description": "The charging log is kept.",
+          "data": {
+            "navn": "Name",
+            "energi": "Energy charged",
+            "lader": "Charging now",
+            "sted": "Where the car is",
+            "fastpris": "Fixed price at home"
+          },
+          "data_description": {
+            "navn": "For example the model. The cards use the name if you have more than one car.",
+            "energi": "The sensor that counts kWh. It may start over with each charge or count the total, but not start over every day.",
+            "lader": "Optional. A sensor showing whether the car is charging. It makes the start time more precise.",
+            "sted": "Optional. A sensor showing whether the car is at home. Leave it empty if the figures come from your charger at home. All charges then count as home.",
+            "fastpris": "Optional. Your own price per kWh. Leave it empty to use the hourly power price."
+          }
+        }
+      },
+      "error": {
+        "navn_mangler": "Enter a name",
+        "navn_brugt": "Another car already has this name"
+      },
+      "abort": {
+        "reconfigure_successful": "The car has been updated"
+      }
+    }
+  },
   "selector": {
     "omraade": {
       "options": {

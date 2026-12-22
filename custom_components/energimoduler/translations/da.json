@@ -32,6 +32,60 @@
       }
     }
   },
+  "config_subentries": {
+    "bil": {
+      "entry_type": "Bil",
+      "initiate_flow": {
+        "user": "Tilføj bil",
+        "reconfigure": "Ret bilen"
+      },
+      "step": {
+        "user": {
+          "title": "Tilføj din bil",
+          "description": "Vælg sensorer, du allerede har i Home Assistant, fra bilen eller ladeboksen. Har du Clever-integrationen, er dens sensorer valgt på forhånd. Loggen begynder i dag og gemmes kun hos dig.",
+          "data": {
+            "navn": "Navn",
+            "energi": "Ladet energi",
+            "lader": "Lader nu",
+            "sted": "Hvor bilen er",
+            "fastpris": "Fast pris hjemme"
+          },
+          "data_description": {
+            "navn": "Fx bilens model. Kortene bruger navnet, hvis du har flere biler.",
+            "energi": "Den sensor, der tæller kWh. Den må gerne begynde forfra ved hver ladning eller tælle det hele sammen, men ikke begynde forfra hver dag.",
+            "lader": "Valgfri. En sensor, der viser, om bilen lader. Den gør starttidspunktet mere præcist.",
+            "sted": "Valgfri. En sensor, der viser, om bilen er hjemme. Lad feltet være tomt, hvis tallene kommer fra ladeboksen derhjemme. Så tæller alle ladninger som hjemme.",
+            "fastpris": "Valgfri. Din egen pris pr. kWh. Lad feltet være tomt for at bruge elprisen time for time."
+          }
+        },
+        "reconfigure": {
+          "title": "Ret bilen",
+          "description": "Ladeloggen beholdes.",
+          "data": {
+            "navn": "Navn",
+            "energi": "Ladet energi",
+            "lader": "Lader nu",
+            "sted": "Hvor bilen er",
+            "fastpris": "Fast pris hjemme"
+          },
+          "data_description": {
+            "navn": "Fx bilens model. Kortene bruger navnet, hvis du har flere biler.",
+            "energi": "Den sensor, der tæller kWh. Den må gerne begynde forfra ved hver ladning eller tælle det hele sammen, men ikke begynde forfra hver dag.",
+            "lader": "Valgfri. En sensor, der viser, om bilen lader. Den gør starttidspunktet mere præcist.",
+            "sted": "Valgfri. En sensor, der viser, om bilen er hjemme. Lad feltet være tomt, hvis tallene kommer fra ladeboksen derhjemme. Så tæller alle ladninger som hjemme.",
+            "fastpris": "Valgfri. Din egen pris pr. kWh. Lad feltet være tomt for at bruge elprisen time for time."
+          }
+        }
+      },
+      "error": {
+        "navn_mangler": "Skriv et navn",
+        "navn_brugt": "Navnet er allerede brugt til en anden bil"
+      },
+      "abort": {
+        "reconfigure_successful": "Bilen er rettet"
+      }
+    }
+  },
   "selector": {
     "omraade": {
       "options": {

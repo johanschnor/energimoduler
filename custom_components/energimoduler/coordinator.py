@@ -15,6 +15,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .beregn import byg_data, dansk_midnat
+from .bil import Biler
 from .const import (
     ALDER,
     CONF_MOMS,
@@ -67,6 +68,7 @@ class EnergiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             name=f"{DOMAIN} {self.omraade}",
             update_interval=OPDATER_HVERT,
         )
+        self.biler = Biler(hass, entry)
         self._energinet = Energinet(async_get_clientsession(hass), self.omraade)
         self._lager = hass.data.setdefault(LAGER, Lager())
         self._raa = self._lager.raa.setdefault(self.omraade, {})

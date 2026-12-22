@@ -1,16 +1,18 @@
 # Energimoduler
 
-Små moduler til Home Assistant og iPhone, der viser elprisen, CO₂ og hvor strømmen kommer fra i Danmark. Tallene hentes direkte fra Energinet. Du skal ikke bruge en konto eller en nøgle, og intet sendes til andre.
+Små moduler til Home Assistant og iPhone, der viser elprisen, CO₂ og hvor strømmen kommer fra i Danmark, og hvad din elbil har ladet. Tallene om elnettet hentes direkte fra Energinet, og bilens tal kommer fra dine egne sensorer. Du skal ikke bruge en konto eller en nøgle, og intet sendes til andre.
 
 [English below](#english)
 
-![De tre moduler i Home Assistant](docs/billeder/moduler.png)
+![Elpris, CO₂ og Elnettet i Home Assistant](docs/billeder/moduler.png)
 
 | Modul | Viser |
 |---|---|
 | **Elpris** | Prisen time for time i dag og i morgen, og de billigste 3 timer i træk |
 | **CO₂** | CO₂ fra strømmen time for time i dag og i morgen, og de grønneste 3 timer i træk |
 | **Elnettet lige nu** | Produktionsmix og fire nøgletal |
+| **Mine ladninger** | Månedens ladninger med kWh, pris og CO₂, og de seneste ladninger |
+| **Hjemme eller ude** | Hvor stor en del af årets ladninger der var hjemme |
 
 Tryk på en søjle for at se tallet for timen. Under **Forklaring** står farverne, de bedste timer, hvad prisen dækker, og kilden.
 
@@ -32,14 +34,35 @@ Uden HACS: kopiér mappen `custom_components/energimoduler` til `config/custom_c
 Kortene kan sættes op i brugerfladen eller i YAML:
 
 ```yaml
-type: custom:energimoduler-elpris   # eller -co2 eller -mix
+type: custom:energimoduler-elpris   # eller -co2, -mix, -ladninger eller -hjemme-ude
 omraade: DK2        # valgfrit: ellers bruges det område, du har sat op først
 titel: Strøm i dag  # valgfrit
 ```
 
 `energimoduler-mix` har desuden `mix: false` og `noegletal: false`, hvis du kun vil se det ene.
 
+De to bilkort bruger `bil: Navnet` i stedet for `omraade`, hvis du har flere biler.
+
 Farverne følger dit tema.
+
+## Din elbil
+
+![Mine ladninger og Hjemme eller ude i Home Assistant](docs/billeder/bil.png)
+
+Modulerne om bilen bruger sensorer, du allerede har i Home Assistant, fra bilen eller ladeboksen. De fører selv en log over ladningerne. Loggen begynder den dag, du tilføjer bilen, og gemmes kun i din Home Assistant.
+
+1. Gå til **Indstillinger**, **Enheder og tjenester**, **Energimoduler**, og vælg **Tilføj bil**.
+2. Vælg sensoren med **ladet energi** i kWh. Den må gerne begynde forfra ved hver ladning eller tælle det hele sammen, men ikke begynde forfra hver dag.
+3. Vælg eventuelt en sensor for, om bilen **lader nu**, og en for, **hvor bilen er**. Uden den sidste tæller alle ladninger som hjemme, og så giver kortet Hjemme eller ude ikke mening.
+4. Skriv eventuelt din egen **faste pris** pr. kWh. Ellers regnes prisen time for time med elprisen.
+
+**Har du en ladeboks fra Clever**, kan du bruge den uofficielle integration [clever-home-assistant](https://github.com/ham-der-udvikleren/clever-home-assistant). Er den sat op, er dens sensorer valgt på forhånd. Den er ikke en del af dette projekt.
+
+Sådan føres loggen:
+
+- En pause på under en time deler ikke ladningen i to. Begynder tælleren forfra ved hver ladning, må pausen være op til et døgn, så smart ladning om natten tæller som én.
+- Ladninger ude har ingen pris, fordi ladestanderen bestemmer den. CO₂ regnes altid med tallene for bilens prisområde.
+- Fjerner du bilen eller området i Home Assistant, slettes loggen.
 
 ## Hvad er med i prisen?
 
@@ -53,7 +76,7 @@ Hvert område får fem sensorer, du kan bruge i automatiseringer: elpris, CO₂,
 
 ![Elpris, CO₂ og Elnettet som widgets](docs/billeder/widgets.png)
 
-De tre moduler findes også som widgets til hjemmeskærmen og låseskærmen. De kræver ikke Home Assistant, kun den gratis app [Scriptable](https://scriptable.app).
+Elpris, CO₂ og Elnettet findes også som widgets til hjemmeskærmen og låseskærmen. De kræver ikke Home Assistant, kun den gratis app [Scriptable](https://scriptable.app).
 
 1. Hent Scriptable i App Store.
 2. Åbn et af de tre scripts her på din iPhone, og kopiér hele teksten: [Elpris](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-elpris.js), [CO₂](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-co2.js) eller [Elnettet](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-mix.js).
@@ -80,7 +103,7 @@ Tallene og visningen er adskilt af [et fast dataformat](docs/dataformat.md). Kø
 
 ## English
 
-Small modules for Home Assistant and iPhone showing the Danish power price, CO₂ and where the power comes from. The figures come straight from Energinet. No account or key is needed, and nothing is sent to anyone else.
+Small modules for Home Assistant and iPhone showing the Danish power price, CO₂ and where the power comes from, and what your electric car has charged. The grid figures come straight from Energinet. No account or key is needed, and nothing is sent to anyone else.
 
 Requires Home Assistant 2026.1 or later.
 
@@ -93,8 +116,12 @@ Requires Home Assistant 2026.1 or later.
 
 The price is the spot price including VAT, without transport and tax. You can turn VAT off or add a fixed amount per kWh under **Configure**. The cards follow your Home Assistant language: Danish, or English for all other languages.
 
+### Your electric car
+
+Choose **Add car** on the Energimoduler page under **Devices & services**, and pick the sensors you already have from the car or the charger: energy charged (kWh, per charge or total, not daily), and optionally whether it is charging and whether it is at home. The integration keeps a charging log from that day, stored only in your Home Assistant, and shows it in **My charges** and **Home or away**. If you have the unofficial [Clever integration](https://github.com/ham-der-udvikleren/clever-home-assistant), its sensors are already selected.
+
 ### Widgets on iPhone and iPad
 
-The same three modules work as widgets with the free app [Scriptable](https://scriptable.app), without Home Assistant. Copy one of the scripts in [`iphone`](iphone) (not `kilde.js`), paste it into a new script in Scriptable, add a Scriptable widget to your Home Screen and choose the script under **Edit Widget**. Write `DK2` under **Parameter** if you live east of the Great Belt.
+The three grid modules also work as widgets with the free app [Scriptable](https://scriptable.app), without Home Assistant. Copy one of the scripts in [`iphone`](iphone) (not `kilde.js`), paste it into a new script in Scriptable, add a Scriptable widget to your Home Screen and choose the script under **Edit Widget**. Write `DK2` under **Parameter** if you live east of the Great Belt.
 
 Source: [Energinet, Energi Data Service](https://www.energidataservice.dk), CC BY 4.0. This project is not affiliated with Energinet. Code: MIT.
