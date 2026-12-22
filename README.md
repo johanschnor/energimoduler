@@ -1,6 +1,6 @@
 # Energimoduler
 
-Små moduler til Home Assistant, der viser elprisen, CO₂ og hvor strømmen kommer fra i Danmark. Tallene hentes direkte fra Energinet. Du skal ikke bruge en konto eller en nøgle, og intet sendes til andre.
+Små moduler til Home Assistant og iPhone, der viser elprisen, CO₂ og hvor strømmen kommer fra i Danmark. Tallene hentes direkte fra Energinet. Du skal ikke bruge en konto eller en nøgle, og intet sendes til andre.
 
 [English below](#english)
 
@@ -49,6 +49,20 @@ Som standard vises spotprisen med moms, uden transport og elafgift. Under **Konf
 
 Hvert område får fem sensorer, du kan bruge i automatiseringer: elpris, CO₂, vedvarende, billigste time og grønneste time. De to sidste er tidspunkter fra nu og frem.
 
+## Widgets på iPhone og iPad
+
+![Elpris, CO₂ og Elnettet som widgets](docs/billeder/widgets.png)
+
+De tre moduler findes også som widgets til hjemmeskærmen og låseskærmen. De kræver ikke Home Assistant, kun den gratis app [Scriptable](https://scriptable.app).
+
+1. Hent Scriptable i App Store.
+2. Åbn et af de tre scripts her på din iPhone, og kopiér hele teksten: [Elpris](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-elpris.js), [CO₂](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-co2.js) eller [Elnettet](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-mix.js).
+3. Åbn Scriptable, tryk på plus, sæt teksten ind, og giv scriptet et navn.
+4. Hold fingeren på hjemmeskærmen, vælg **Rediger** og **Tilføj widget**, find **Scriptable**, og vælg en størrelse.
+5. Hold fingeren på widgetten, vælg **Rediger widget**, og vælg scriptet under **Script**.
+
+Bor du øst for Storebælt, så skriv `DK2` under **Parameter**. Moms og et fast tillæg pr. kWh vælges øverst i scriptet. Et tryk på widgetten viser farverne, de bedste timer og kilden. iOS bestemmer selv, hvornår widgetten opdateres, typisk hvert kvarter eller sjældnere.
+
 ## Om tallene
 
 - CO₂ er Energinets målinger for timer, der er begyndt, og Energinets prognose for resten.
@@ -60,13 +74,13 @@ Projektet er ikke lavet af eller for Energinet.
 
 ## Udvikling
 
-Tallene og visningen er adskilt af [et fast dataformat](docs/dataformat.md). Kør testene med `python -m pytest` og `node --test tests/*.test.mjs`.
+Tallene og visningen er adskilt af [et fast dataformat](docs/dataformat.md). Kør testene med `python -m pytest` og `node --test tests/*.test.mjs`. Widgetterne rettes i `iphone/kilde.js`, og `node scripts/iphone.mjs` laver de tre scripts.
 
 ---
 
 ## English
 
-Small Home Assistant modules showing the Danish power price, CO₂ and where the power comes from. The figures come straight from Energinet. No account or key is needed, and nothing is sent to anyone else.
+Small modules for Home Assistant and iPhone showing the Danish power price, CO₂ and where the power comes from. The figures come straight from Energinet. No account or key is needed, and nothing is sent to anyone else.
 
 Requires Home Assistant 2026.1 or later.
 
@@ -78,5 +92,9 @@ Requires Home Assistant 2026.1 or later.
 6. Edit your dashboard, choose **Add card** and search for **Energimoduler**.
 
 The price is the spot price including VAT, without transport and tax. You can turn VAT off or add a fixed amount per kWh under **Configure**. The cards follow your Home Assistant language: Danish, or English for all other languages.
+
+### Widgets on iPhone and iPad
+
+The same three modules work as widgets with the free app [Scriptable](https://scriptable.app), without Home Assistant. Copy one of the scripts in [`iphone`](iphone) (not `kilde.js`), paste it into a new script in Scriptable, add a Scriptable widget to your Home Screen and choose the script under **Edit Widget**. Write `DK2` under **Parameter** if you live east of the Great Belt.
 
 Source: [Energinet, Energi Data Service](https://www.energidataservice.dk), CC BY 4.0. This project is not affiliated with Energinet. Code: MIT.
