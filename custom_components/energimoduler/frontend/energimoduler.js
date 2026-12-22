@@ -1,12 +1,25 @@
 // Kortene til Home Assistant. Tallene kommer fra integrationen (websocket.py),
 // og selve tegningen ligger i visning.js.
 
-import { BIL, CSS, MODULER, tegn } from "./visning.js";
+import { CSS, KOMMUNER, MODULER, tegn } from "./visning.js";
 
 const FASTE = "energimoduler-faste-farver";
 const laesFaste = () => { try { return localStorage.getItem(FASTE) === "1"; } catch { return false; } };
 
+// Hvad kortet følger, og hvad brugeren kan vælge. De andre følger et prisområde.
+const EMNE = {
+  ladninger: ["bil", "abonner_bil"],
+  "hjemme-ude": ["bil", "abonner_bil"],
+  oekonomi: ["bil", "abonner_oekonomi"],
+  husstand: [null, "abonner_husstand"],
+  aftryk: [null, "abonner_husstand"],
+  kommune: ["kommune", "abonner_kommune"],
+  danmark: [null, "abonner_danmark"],
+};
+const STOERRELSE = { mix: 5, ladninger: 5, "hjemme-ude": 3, husstand: 6, kommune: 3 };
+
 const SKEMA = {
+  kommune: { name: "kommune", required: true, selector: { select: { mode: "dropdown", options: KOMMUNER.map(([value, label]) => ({ value, label })) } } },
   omraade: { name: "omraade", selector: { select: { mode: "dropdown", options: [{ value: "DK1", label: "DK1" }, { value: "DK2", label: "DK2" }] } } },
   bil: { name: "bil", selector: { text: {} } },
   titel: { name: "titel", selector: { text: {} } },
@@ -14,32 +27,31 @@ const SKEMA = {
   noegletal: { name: "noegletal", default: true, selector: { boolean: {} } },
 };
 const NAVNE = {
-  da: { bil: "Bilens navn (hvis du har flere)", omraade: "Prisområde", titel: "Overskrift", mix: "Vis produktionsmix", noegletal: "Vis nøgletal" },
-  en: { bil: "Name of the car (if you have more than one)", omraade: "Price area", titel: "Title", mix: "Show production mix", noegletal: "Show key figures" },
+  da: { kommune: "Kommune", bil: "Bilens navn (hvis du har flere)", omraade: "Prisområde", titel: "Overskrift", mix: "Vis produktionsmix", noegletal: "Vis nøgletal" },
+  en: { kommune: "Municipality", bil: "Name of the car (if you have more than one)", omraade: "Price area", titel: "Title", mix: "Show production mix", noegletal: "Show key figures" },
 };
 const sidensSprog = () => (document.querySelector("home-assistant")?.hass?.language === "da" ? "da" : "en");
 
 function lavKort(modul) {
-  // Et bilkort følger en bil, de andre et prisområde.
-  const [emne, kommando] = BIL.includes(modul) ? ["bil", "energimoduler/abonner_bil"] : ["omraade", "energimoduler/abonner"];
+  const [emne, kommando] = EMNE[modul] || ["omraade", "abonner"];
   return class extends HTMLElement {
     #hass; #config = {}; #data = null; #afmeld = null; #forsoeg = 0; #ur = null; #html = "";
     #valg = { dag: 0, valgt: null, mere: false };
     #igen = () => this.#tegn(); // farvevalget gælder alle kort på siden
 
-    static getStubConfig() { return {}; }
+    static getStubConfig() { return modul === "kommune" ? { kommune: "751" } : {}; }
     static getConfigForm() {
-      const felter = [emne, "titel", ...(modul === "mix" ? ["mix", "noegletal"] : [])];
+      const felter = [...(emne ? [emne] : []), "titel", ...(modul === "mix" ? ["mix", "noegletal"] : [])];
       return { schema: felter.map((f) => SKEMA[f]), computeLabel: (f) => NAVNE[sidensSprog()][f.name] };
     }
-    getCardSize() { return modul === "mix" || modul === "ladninger" ? 5 : modul === "hjemme-ude" ? 3 : 4; }
+    getCardSize() { return STOERRELSE[modul] || 4; }
     getGridOptions() { return { columns: 12, min_columns: 6 }; }
 
     setConfig(config) {
       if (config.omraade && !["DK1", "DK2"].includes(config.omraade)) throw new Error("omraade: DK1 / DK2");
-      const nytEmne = config[emne] !== this.#config[emne];
+      const nytEmne = emne && config[emne] !== this.#config[emne];
       this.#config = config;
-      if (nytEmne && this.#afmeld) { this.#stop(); this.#start(); }
+      if (nytEmne && this.#afmeld) { this.#stop(); this.#data = null; this.#valg.valgt = null; this.#start(); }
       this.#tegn();
     }
 
@@ -67,7 +79,7 @@ function lavKort(modul) {
     #start() {
       if (this.#afmeld || !this.#hass || !this.isConnected) return;
       const nr = ++this.#forsoeg;
-      const besked = { type: kommando, ...(this.#config[emne] && { [emne]: String(this.#config[emne]) }) };
+      const besked = { type: `energimoduler/${kommando}`, ...(emne && this.#config[emne] && { [emne]: String(this.#config[emne]) }) };
       this.#afmeld = this.#hass.connection.subscribeMessage((d) => {
         if (nr !== this.#forsoeg) return;
         this.#data = d;
@@ -115,6 +127,11 @@ const BESKRIVELSE = {
   co2: ["CO₂ fra strømmen i dag og i morgen, og de grønneste timer.", "CO₂ from the power grid today and tomorrow, and the greenest hours."],
   ladninger: ["Månedens ladninger med kWh, pris og CO₂, og de seneste ladninger.", "This month's charges with kWh, cost and CO₂, and the latest charges."],
   "hjemme-ude": ["Hvor stor en del af årets ladninger der var hjemme.", "How many of this year's charges were at home."],
+  oekonomi: ["Hvad bilen koster om måneden, ud fra dine egne tal.", "What the car costs per month, from your own figures."],
+  husstand: ["Elmålerens forbrug måned for måned med pris og CO₂.", "The meter's use month by month with cost and CO₂."],
+  aftryk: ["CO₂ fra bil og husstand, og de måneder, der fylder mest.", "CO₂ from car and home, and the months with the most."],
+  kommune: ["Hvor meget af kommunens strøm der er dækket af dens egen vedvarende energi.", "How much of the municipality's power its own renewables cover."],
+  danmark: ["Hvem der bruger strømmen i Danmark, i den seneste opgjorte uge.", "Who uses the power in Denmark, in the latest settled week."],
   mix: ["Hvor strømmen kommer fra, og fire nøgletal.", "Where the power comes from, and four key figures."],
 };
 

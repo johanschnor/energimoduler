@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 DOMAIN = "energimoduler"
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 
 CONF_OMRAADE = "omraade"
 CONF_MOMS = "moms"
@@ -16,6 +16,10 @@ CONF_ENERGI = "energi"
 CONF_LADER = "lader"
 CONF_STED = "sted"
 CONF_FASTPRIS = "fastpris"
+# En elmåler og bilens økonomi er også undertyper.
+HUSSTAND = "husstand"
+OEKONOMI = "oekonomi"
+CONF_BIL = "bil"
 
 OMRAADER = ["DK1", "DK2"]
 STANDARD_MOMS = True

@@ -84,6 +84,183 @@
       "abort": {
         "reconfigure_successful": "The car has been updated"
       }
+    },
+    "husstand": {
+      "entry_type": "Electricity meter",
+      "initiate_flow": {
+        "user": "Add electricity meter",
+        "reconfigure": "Edit the electricity meter"
+      },
+      "step": {
+        "user": {
+          "title": "Add your electricity meter",
+          "description": "Choose the sensor that counts how much power the house buys. If Home Assistant has followed it for a while, the last 12 months of use are read right away. Cost and CO₂ are counted from today.",
+          "data": {
+            "energi": "Power bought",
+            "fastpris": "Fixed power price"
+          },
+          "data_description": {
+            "energi": "The whole house in kWh, e.g. from the meter's HAN port. With solar panels, choose the power you buy from the grid.",
+            "fastpris": "Optional. Your own price per kWh. Leave it empty to use the power price hour by hour."
+          }
+        },
+        "reconfigure": {
+          "title": "Edit the electricity meter",
+          "description": "The figures already counted are kept.",
+          "data": {
+            "energi": "Power bought",
+            "fastpris": "Fixed power price"
+          },
+          "data_description": {
+            "energi": "The whole house in kWh, e.g. from the meter's HAN port. With solar panels, choose the power you buy from the grid.",
+            "fastpris": "Optional. Your own price per kWh. Leave it empty to use the power price hour by hour."
+          }
+        }
+      },
+      "abort": {
+        "already_configured": "This area already has a meter. Edit that one instead.",
+        "reconfigure_successful": "The meter has been updated"
+      }
+    },
+    "oekonomi": {
+      "entry_type": "Car costs",
+      "initiate_flow": {
+        "user": "Add car costs",
+        "reconfigure": "Edit the figures"
+      },
+      "step": {
+        "user": {
+          "title": "Car costs",
+          "description": "Enter the figures you know. Empty fields are not counted, and nothing is estimated. The figures stay with you.",
+          "data": {
+            "navn": "Name",
+            "bil": "Car with a charge log",
+            "km_aar": "Distance per year"
+          },
+          "data_description": {
+            "navn": "E.g. the car's model. The card uses the name if you have more than one car.",
+            "bil": "Optional. Gives the cost of electricity from the car's own charges.",
+            "km_aar": "Optional. Used for the cost per km."
+          },
+          "sections": {
+            "anskaffelse": {
+              "name": "Purchase and financing",
+              "data": {
+                "finansiering": "Paid with",
+                "koebspris": "Purchase price",
+                "koebsdato": "Purchase date",
+                "afskrivning": "Loss of value per year",
+                "finansiering_kr": "Loan or lease per month",
+                "ejerafgift": "Ownership tax per half-year"
+              },
+              "data_description": {
+                "afskrivning": "Your own estimate in percent, e.g. 15. Taken from the car's value at the start of the year of ownership. Not used with leasing.",
+                "finansiering_kr": "With a loan: interest and fees only, not repayments. With leasing: the full payment."
+              }
+            },
+            "drift": {
+              "name": "Running costs, per month",
+              "data": {
+                "stroem": "Electricity",
+                "braendstof": "Fuel",
+                "ladeabonnement": "Charging subscription",
+                "ladegebyrer": "Charging away from home",
+                "broafgift": "Bridge and road tolls",
+                "parkering": "Parking"
+              },
+              "data_description": {
+                "stroem": "Leave it empty if you chose a car above. The charge log's figure for the latest full month is then used."
+              }
+            },
+            "vedligehold": {
+              "name": "Maintenance",
+              "data": {
+                "service": "Service per year",
+                "reparationer": "Repairs per year",
+                "daek": "Tyres and tyre changes per year",
+                "syn": "Inspection per year",
+                "bilpleje": "Car care per month"
+              }
+            },
+            "forsikring": {
+              "name": "Insurance",
+              "data": {
+                "forsikring": "Insurance per year",
+                "vejhjaelp": "Roadside assistance per year"
+              }
+            }
+          }
+        },
+        "reconfigure": {
+          "title": "Edit the figures",
+          "description": "Empty fields are not counted.",
+          "data": {
+            "navn": "Name",
+            "bil": "Car with a charge log",
+            "km_aar": "Distance per year"
+          },
+          "data_description": {
+            "navn": "E.g. the car's model. The card uses the name if you have more than one car.",
+            "bil": "Optional. Gives the cost of electricity from the car's own charges.",
+            "km_aar": "Optional. Used for the cost per km."
+          },
+          "sections": {
+            "anskaffelse": {
+              "name": "Purchase and financing",
+              "data": {
+                "finansiering": "Paid with",
+                "koebspris": "Purchase price",
+                "koebsdato": "Purchase date",
+                "afskrivning": "Loss of value per year",
+                "finansiering_kr": "Loan or lease per month",
+                "ejerafgift": "Ownership tax per half-year"
+              },
+              "data_description": {
+                "afskrivning": "Your own estimate in percent, e.g. 15. Taken from the car's value at the start of the year of ownership. Not used with leasing.",
+                "finansiering_kr": "With a loan: interest and fees only, not repayments. With leasing: the full payment."
+              }
+            },
+            "drift": {
+              "name": "Running costs, per month",
+              "data": {
+                "stroem": "Electricity",
+                "braendstof": "Fuel",
+                "ladeabonnement": "Charging subscription",
+                "ladegebyrer": "Charging away from home",
+                "broafgift": "Bridge and road tolls",
+                "parkering": "Parking"
+              },
+              "data_description": {
+                "stroem": "Leave it empty if you chose a car above. The charge log's figure for the latest full month is then used."
+              }
+            },
+            "vedligehold": {
+              "name": "Maintenance",
+              "data": {
+                "service": "Service per year",
+                "reparationer": "Repairs per year",
+                "daek": "Tyres and tyre changes per year",
+                "syn": "Inspection per year",
+                "bilpleje": "Car care per month"
+              }
+            },
+            "forsikring": {
+              "name": "Insurance",
+              "data": {
+                "forsikring": "Insurance per year",
+                "vejhjaelp": "Roadside assistance per year"
+              }
+            }
+          }
+        }
+      },
+      "error": {
+        "navn_mangler": "Enter a name",
+        "navn_brugt": "The name is already in use"
+      },
+      "abort": {
+        "reconfigure_successful": "The figures have been updated"
+      }
     }
   },
   "selector": {
@@ -91,6 +268,13 @@
       "options": {
         "dk1": "West of the Great Belt (DK1)",
         "dk2": "East of the Great Belt (DK2)"
+      }
+    },
+    "finansiering": {
+      "options": {
+        "kontant": "Cash",
+        "laan": "Car loan",
+        "leasing": "Leasing"
       }
     }
   },

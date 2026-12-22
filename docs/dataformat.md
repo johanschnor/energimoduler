@@ -61,3 +61,35 @@ De to bilkort får deres eget format fra ladeloggen (`ladelog.py` og `bil.py`):
 - `kr` og `co2Kg` er `null`, når de ikke kan regnes helt ud. I `maaned` siger `kwh` ved siden af summen, hvor meget den dækker.
 - Måned og år følger dansk tid og ladningens start.
 - Fejl: `{ "fejl": "ingen_bil" }`.
+
+## Husstanden
+
+Kortene `husstand` og `aftryk` får det samme fra `husstand.py`:
+
+```json
+{
+  "format": 1, "harMaaler": true, "siden": "2026-07-12T09:00:00Z", "bilSiden": "2026-03-02T10:00:00Z", "fastpris": null,
+  "maaneder": [{
+    "maaned": "2026-12", "kwh": 347.7, "bilKwh": 129.9,
+    "kr": { "sum": 660.6, "kwh": 347.7 }, "co2Kg": { "sum": 35.1, "kwh": 347.7 },
+    "aftryk": { "husKg": 22.6, "bilKg": 12.5, "helt": true }
+  }]
+}
+```
+
+- Op til 12 måneder, ældst først. Den sidste er altid måneden nu. `pris` og `kilde` er som for bilen.
+- `bilKwh` er det, bilen ladede hjemme, og er en del af `kwh`. Den er `null` før bilens ladelog begyndte.
+- `aftryk.husKg` er uden bilens ladning hjemme, og `bilKg` er al bilens ladning. `helt` er sand, når mindst 95 % af forbruget er talt med. Kun de måneder kan være den største.
+- Uden elmåler er `harMaaler` falsk. Fejl: `{ "fejl": "ingen_maaler" }`, når der hverken er måler eller bil.
+
+## Bilens økonomi
+
+Fra `oekonomi.py`: `prMaaned`, `prAar`, `prKm` (eller `null`), `kmAar`, `leasing`, `udfyldt` og `grupper` med `{ "gruppe": "drift", "kr": 319, "poster": [{ "post": "stroem", "kr": 104 }] }`. Alle beløb er pr. måned. `maaltStroem` er `{ "maaned", "kr", "kwh", "kwhUdenPris" }`, når strømmen er taget fra ladeloggen. Fejl: `{ "fejl": "ingen_oekonomi" }`.
+
+## Kommunen og Danmark
+
+Fra `land.py`. Kun hele danske døgn er med.
+
+- Kommunen: `kommune` (nummer), `andel` i procent for alle dagene, `kwhPrDag` og `dage` med `{ "dato", "kwh", "veKwh", "andel" }`, op til 30.
+- Danmark: `fra`, `til`, `dage`, `kwhPrDag`, `elvarme` i procent af hjemmenes forbrug, og `forbrugere`, `regioner` og `boliger` med `{ "navn", "kwh", "andel" }`. Navnene er Energinets.
+- Fejl: `{ "fejl": "ingen_kommune" }`, når der ikke er valgt en.

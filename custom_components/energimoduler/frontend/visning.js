@@ -22,14 +22,33 @@ export const KILDER = {
   fossil: { da: "Fossilt", en: "Fossil", farve: "#d1d5db" },
 };
 
+/** Danmarks kommuner i alfabetisk orden: [nummer, navn]. */
+export const KOMMUNER = [
+  ["165", "Albertslund"], ["201", "Allerød"], ["420", "Assens"], ["151", "Ballerup"], ["530", "Billund"], ["400", "Bornholm"], ["153", "Brøndby"],
+  ["810", "Brønderslev"], ["155", "Dragør"], ["240", "Egedal"], ["561", "Esbjerg"], ["563", "Fanø"], ["710", "Favrskov"], ["320", "Faxe"],
+  ["210", "Fredensborg"], ["607", "Fredericia"], ["147", "Frederiksberg"], ["813", "Frederikshavn"], ["250", "Frederikssund"], ["190", "Furesø"],
+  ["430", "Faaborg-Midtfyn"], ["157", "Gentofte"], ["159", "Gladsaxe"], ["161", "Glostrup"], ["253", "Greve"], ["270", "Gribskov"],
+  ["376", "Guldborgsund"], ["510", "Haderslev"], ["260", "Halsnæs"], ["766", "Hedensted"], ["217", "Helsingør"], ["163", "Herlev"],
+  ["657", "Herning"], ["219", "Hillerød"], ["860", "Hjørring"], ["316", "Holbæk"], ["661", "Holstebro"], ["615", "Horsens"], ["167", "Hvidovre"],
+  ["169", "Høje-Taastrup"], ["223", "Hørsholm"], ["756", "Ikast-Brande"], ["183", "Ishøj"], ["849", "Jammerbugt"], ["326", "Kalundborg"],
+  ["440", "Kerteminde"], ["621", "Kolding"], ["101", "København"], ["259", "Køge"], ["482", "Langeland"], ["350", "Lejre"], ["665", "Lemvig"],
+  ["360", "Lolland"], ["173", "Lyngby-Taarbæk"], ["825", "Læsø"], ["846", "Mariagerfjord"], ["410", "Middelfart"], ["773", "Morsø"],
+  ["707", "Norddjurs"], ["480", "Nordfyns"], ["450", "Nyborg"], ["370", "Næstved"], ["727", "Odder"], ["461", "Odense"], ["306", "Odsherred"],
+  ["730", "Randers"], ["840", "Rebild"], ["760", "Ringkøbing-Skjern"], ["329", "Ringsted"], ["265", "Roskilde"], ["230", "Rudersdal"],
+  ["175", "Rødovre"], ["741", "Samsø"], ["740", "Silkeborg"], ["746", "Skanderborg"], ["779", "Skive"], ["330", "Slagelse"], ["269", "Solrød"],
+  ["340", "Sorø"], ["336", "Stevns"], ["671", "Struer"], ["479", "Svendborg"], ["706", "Syddjurs"], ["540", "Sønderborg"], ["787", "Thisted"],
+  ["550", "Tønder"], ["185", "Tårnby"], ["187", "Vallensbæk"], ["573", "Varde"], ["575", "Vejen"], ["630", "Vejle"], ["820", "Vesthimmerland"],
+  ["791", "Viborg"], ["390", "Vordingborg"], ["492", "Ærø"], ["580", "Aabenraa"], ["851", "Aalborg"], ["751", "Aarhus"],
+];
+
 // --- Tekst og tal ---
 
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const lokal = (s) => (s === "da" ? "da-DK" : "en-GB");
 export const tal = (v, sprog, dec = 0, mindst = dec) =>
   v == null ? "-" : v.toLocaleString(lokal(sprog), { minimumFractionDigits: mindst, maximumFractionDigits: dec });
-const kr = (v, s) => (s === "da" ? `${tal(v, s, 2)}\u00a0kr.` : `DKK ${tal(v, s, 2)}`);
-const krPrKwh = (v, s) => (s === "da" ? `${tal(v, s, 2)}\u00a0kr./kWh` : `DKK ${tal(v, s, 2)}/kWh`);
+const kr = (v, s) => (s === "da" ? `${tal(v, s, 2)}\u00a0kr.` : `DKK\u00a0${tal(v, s, 2)}`);
+const krPrKwh = (v, s) => (s === "da" ? `${tal(v, s, 2)}\u00a0kr./kWh` : `DKK\u00a0${tal(v, s, 2)}/kWh`);
 const procent = (v, s, dec = 1) => (s === "da" ? `${tal(v, s, dec, 0)}\u00a0%` : `${tal(v, s, dec, 0)}%`);
 
 const DELE = new Intl.DateTimeFormat("en-CA", {
@@ -111,6 +130,10 @@ function mangler(data, s) {
   const da = s === "da";
   if (!data) return da ? "Henter ..." : "Loading ...";
   if (data.fejl === "ingen_bil") return da ? "Bilen er ikke fundet. Tilføj den under Indstillinger, Enheder og tjenester, Energimoduler." : "The car was not found. Add it under Settings, Devices & services, Energimoduler.";
+  const tilfoej = (da2, en2) => (da ? `${da2} under Indstillinger, Enheder og tjenester, Energimoduler.` : `${en2} under Settings, Devices & services, Energimoduler.`);
+  if (data.fejl === "ingen_maaler") return tilfoej("Tilføj din elmåler", "Add your electricity meter");
+  if (data.fejl === "ingen_oekonomi") return tilfoej("Tilføj bilens økonomi", "Add your car costs");
+  if (data.fejl === "ingen_kommune") return da ? "Vælg din kommune i kortets indstillinger." : "Choose your municipality in the card's settings.";
   if (data.fejl === "ikke_sat_op") return da ? "Området er ikke sat op. Tilføj det under Indstillinger, Enheder og tjenester, Energimoduler." : "This area is not set up. Add it under Settings, Devices & services, Energimoduler.";
   if (data.fejl) return da ? "Der er ingen tal fra Energinet lige nu. Vi prøver igen om lidt." : "There are no figures from Energinet right now. We will try again shortly.";
   return null;
@@ -260,7 +283,7 @@ function elnet(data, { visMix, visTal, mere, sprog: s, nu }) {
 // --- Bilen ---
 
 const KG = `kg ${CO2}`;
-const beloeb = (v, s) => (s === "da" ? `${tal(v, s, 0)}\u00a0kr.` : `DKK ${tal(v, s, 0)}`);
+const beloeb = (v, s) => (s === "da" ? `${tal(v, s, 0)}\u00a0kr.` : `DKK\u00a0${tal(v, s, 0)}`);
 const DATO = {};
 const datoTekst = (tid, s, valg) => (DATO[s + JSON.stringify(valg)] ||= new Intl.DateTimeFormat(lokal(s), { timeZone: "Europe/Copenhagen", ...valg })).format(new Date(tid));
 const klok = (tid, s) => datoTekst(tid, s, { hour: "2-digit", minute: "2-digit" });
@@ -328,8 +351,184 @@ function hjemmeUde(data, { mere, sprog: s }) {
     ].filter(Boolean).map((n) => `<p class="em-note">${n}</p>`).join("") : ""}`;
 }
 
-/** Moduler, der viser bilens ladninger og ikke elnettet. */
-export const BIL = ["ladninger", "hjemme-ude"];
+// --- Husstand og bil ---
+
+const HUS = "#3b82f6";
+const BILFARVE = GROEN;
+const flise = (navn, v, under = "") => `<div><span>${navn}</span><strong>${v}</strong><em>${under}</em></div>`;
+const noteliste = (noter) => noter.filter(Boolean).map((n) => `<p class="em-note">${n}</p>`).join("");
+const maanedTekst = (m, s, valg = { month: "long", year: "numeric" }) => datoTekst(`${m}-15T12:00:00Z`, s, valg);
+const dagTekst = (d, s) => datoTekst(`${d}T12:00:00Z`, s, { day: "numeric", month: "short" });
+
+const farveNoegle = (punkter) => `<p class="em-noegle">${punkter.map(([farve, navn]) => `<span><i style="background:${farve}"></i>${navn}</span>`).join("")}</p>`;
+
+/** Stablede søjler. raekker: [{ id, akse, label, dele: [[værdi, farve]] }], nederste del først. */
+function stabler(raekker, valgt) {
+  const sum = (r) => r.dele.reduce((a, [v]) => a + v, 0);
+  const max = Math.max(...raekker.map(sum)) || 1;
+  return `<div class="em-graf">${raekker.map((r) => `<button type="button" data-tid="${esc(r.id)}" class="em-soejle${r.id === valgt ? " em-valgt" : ""}" aria-pressed="${r.id === valgt}" aria-label="${esc(r.label)}">
+      <span class="em-stak" style="height:${((sum(r) / max) * 100).toFixed(1)}%">${r.dele.slice().reverse().filter(([v]) => v > 0).map(([v, farve]) => `<i style="flex:${v.toFixed(3)} 0 0;background:${farve}"></i>`).join("")}</span>
+      ${r.akse ? `<span class="em-akse">${esc(r.akse)}</span>` : ""}</button>`).join("")}</div>`;
+}
+// Sidste måned har altid en etiket, og derfra hver anden, når der er mange.
+const maanedAkse = (alle, i, s) => ((alle.length - 1 - i) % (alle.length > 6 ? 2 : 1) ? "" : maanedTekst(alle[i].maaned, s, { month: "short" }).replace(".", ""));
+
+/** Husstandens elforbrug: den valgte måned og et år i søjler. */
+function husstand(data, { mere, valgt, sprog: s }) {
+  const da = s === "da";
+  const alle = data.maaneder;
+  if (!alle.some((m) => m.kwh > 0)) return besked(da ? "Intet forbrug endnu. Tallene kommer, når elmåleren tæller." : "No use yet. The figures appear when the meter counts.");
+  const m = alle.find((x) => x.maaned === valgt) || alle.at(-1);
+  const harBil = alle.some((x) => x.bilKwh > 0);
+  const delvis = (x) => x.sum != null && x.kwh < m.kwh * 0.99 - 0.05;
+  const navn = maanedTekst(m.maaned, s);
+  return `<div class="em-tal">
+      ${flise(da ? "Forbrug" : "Use", `${tal(m.kwh, s)} kWh`, da ? "hele husstanden" : "whole household")}
+      ${flise(da ? "Pris" : "Cost", m.kr.sum != null ? beloeb(m.kr.sum, s) : "-", m.kr.kwh > 0 ? krPrKwh(m.kr.sum / m.kr.kwh, s) : "")}
+      ${flise(CO2, m.co2Kg.sum != null ? `${tal(m.co2Kg.sum, s, 1)} kg` : "-", m.co2Kg.kwh > 0 ? `${tal((m.co2Kg.sum / m.co2Kg.kwh) * 1000, s)} g/kWh` : "")}
+      ${harBil ? flise(da ? "Bilen hjemme" : "Car at home", m.bilKwh != null && m.kwh > 0 ? procent((m.bilKwh / m.kwh) * 100, s, 0) : "-", m.bilKwh != null ? `${tal(m.bilKwh, s)} kWh` : "") : ""}
+    </div>
+    ${stabler(alle.map((x, i) => ({
+      id: x.maaned, akse: maanedAkse(alle, i, s), dele: [[x.kwh - (x.bilKwh ?? 0), HUS], [x.bilKwh ?? 0, BILFARVE]],
+      label: `${maanedTekst(x.maaned, s)}: ${tal(x.kwh, s)} kWh`,
+    })), valgt)}
+    ${harBil ? farveNoegle([[HUS, da ? "Huset" : "House"], [BILFARVE, da ? "Bilen hjemme" : "Car at home"]]) : ""}
+    ${mereKnap(mere, s)}
+    ${mere ? noteliste([
+      data.fastpris != null
+        ? da ? `Prisen er regnet med din faste pris på ${krPrKwh(data.fastpris, s)}.` : `The cost uses your fixed price of ${krPrKwh(data.fastpris, s)}.`
+        : da ? `Prisen er regnet time for time. ${prisIndhold(data.pris, s)}` : `The cost is calculated hour by hour. ${prisIndhold(data.pris, s)}`,
+      delvis(m.kr) && (da ? `Prisen for ${navn} dækker ${tal(m.kr.kwh, s)} af ${tal(m.kwh, s)} kWh.` : `The cost for ${navn} covers ${tal(m.kr.kwh, s)} of ${tal(m.kwh, s)} kWh.`),
+      delvis(m.co2Kg) && (da ? `${CO2} for ${navn} dækker ${tal(m.co2Kg.kwh, s)} af ${tal(m.kwh, s)} kWh.` : `${CO2} for ${navn} covers ${tal(m.co2Kg.kwh, s)} of ${tal(m.kwh, s)} kWh.`),
+      da ? `Pris og ${CO2} er talt fra ${datoTekst(data.siden, s, { day: "numeric", month: "long", year: "numeric" })}.` : `Cost and ${CO2} have been counted since ${datoTekst(data.siden, s, { day: "numeric", month: "long", year: "numeric" })}.`,
+      harBil && data.bilSiden && (da ? `Bilen er talt fra ${datoTekst(data.bilSiden, s, { day: "numeric", month: "long", year: "numeric" })}. Før det er dens strøm en del af huset.` : `The car has been counted since ${datoTekst(data.bilSiden, s, { day: "numeric", month: "long", year: "numeric" })}. Before that, its power is part of the house.`),
+    ]) + kildeLinje(data, s) : ""}`;
+}
+
+/** CO₂ fra husstanden og bilen måned for måned, og de måneder, der fylder mest. */
+function aftryk(data, { mere, valgt, sprog: s }) {
+  const da = s === "da";
+  const kendt = data.maaneder.filter((m) => m.aftryk).map((m) => ({ ...m, kg: (m.aftryk.husKg ?? 0) + (m.aftryk.bilKg ?? 0) }));
+  if (!kendt.length) return besked(da ? `Intet ${CO2} endnu. Det tælles time for time fra nu af.` : `No ${CO2} yet. It is counted hour by hour from now on.`);
+  // Kun måneder, hvor alt er talt, kan være den største.
+  const top = kendt.filter((m) => m.aftryk.helt).sort((a, b) => b.kg - a.kg);
+  const v = kendt.find((m) => m.maaned === valgt);
+  const m = v || top[0] || kendt.at(-1);
+  const delvise = kendt.filter((x) => !x.aftryk.helt && !(data.harMaaler && x.aftryk.husKg == null));
+  const [harHus, harBil] = [kendt.some((x) => x.aftryk.husKg != null), kendt.some((x) => x.aftryk.bilKg != null)];
+  const info = v ? maanedTekst(m.maaned, s) : top.length > 1 ? `${da ? "størst i" : "highest in"} ${maanedTekst(m.maaned, s)}` : `${da ? "i" : "in"} ${maanedTekst(m.maaned, s)}`;
+  return `<div class="em-info" aria-live="polite"><strong>${tal(m.kg, s, 1)} ${KG}</strong> ${info}</div>
+    ${stabler(kendt.map((x, i) => ({
+      id: x.maaned, akse: maanedAkse(kendt, i, s), dele: [[x.aftryk.husKg ?? 0, HUS], [x.aftryk.bilKg ?? 0, BILFARVE]],
+      label: `${maanedTekst(x.maaned, s)}: ${tal(x.kg, s, 1)} ${KG}`,
+    })), valgt)}
+    ${farveNoegle([harHus && [HUS, da ? "Husstanden" : "Household"], harBil && [BILFARVE, da ? "Bilen" : "The car"]].filter(Boolean))}
+    ${mereKnap(mere, s)}
+    ${mere ? `${top.length > 1 ? `<h3>${da ? "Størst aftryk" : "Biggest footprint"}</h3>` : ""}<ul class="em-log">${(top.length > 1 ? top : []).slice(0, 3).map((x) => `<li><div><strong>${maanedTekst(x.maaned, s)}</strong></div><div class="em-hoejre"><strong>${tal(x.kg, s, 1)} kg</strong><span>${[x.aftryk.husKg != null && `${da ? "Hus" : "House"} ${tal(x.aftryk.husKg, s, 1)}`, x.aftryk.bilKg != null && `${da ? "Bil" : "Car"} ${tal(x.aftryk.bilKg, s, 1)}`].filter(Boolean).join(" · ")}</span></div></li>`).join("")}</ul>` + noteliste([
+      da ? `${CO2} er regnet ud fra elnettet i de timer, strømmen blev brugt.` : `${CO2} is based on the power grid in the hours the power was used.`,
+      harHus && harBil && (da ? "Det, bilen lader hjemme, er trukket fra husstanden, så det kun tæller én gang." : "What the car charges at home is taken out of the household, so it only counts once."),
+      harHus && harBil && kendt.some((x) => x.aftryk.husKg == null) && (da ? `Husstandens ${CO2} er talt fra ${datoTekst(data.siden, s, { day: "numeric", month: "long", year: "numeric" })}. Før det viser søjlerne kun bilen.` : `The household's ${CO2} has been counted since ${datoTekst(data.siden, s, { day: "numeric", month: "long", year: "numeric" })}. Before that, the bars only show the car.`),
+      delvise.length > 0 && (da ? `${CO2} mangler for en del af forbruget i ${delvise.map((x) => maanedTekst(x.maaned, s)).join(", ")}, så det rigtige tal er højere.` : `${CO2} is missing for part of the use in ${delvise.map((x) => maanedTekst(x.maaned, s)).join(", ")}, so the true figure is higher.`),
+    ]) + kildeLinje(data, s) : ""}`;
+}
+
+const GRUPPE = {
+  anskaffelse: { da: "Køb og finansiering", en: "Purchase and financing", farve: HUS },
+  drift: { da: "Drift", en: "Running costs", farve: GROEN },
+  vedligehold: { da: "Vedligeholdelse", en: "Maintenance", farve: GUL },
+  forsikring: { da: "Forsikring", en: "Insurance", farve: "#a78bfa" },
+};
+const POST = {
+  vaerditab: ["Værditab", "Loss of value"], finansiering_kr: ["Renter og gebyrer", "Interest and fees"], ejerafgift: ["Ejerafgift", "Ownership tax"],
+  stroem: ["Strøm", "Electricity"], braendstof: ["Brændstof", "Fuel"], ladeabonnement: ["Ladeabonnement", "Charging subscription"], ladegebyrer: ["Ladning ude", "Charging away"],
+  broafgift: ["Bro og vej", "Bridge and road tolls"], parkering: ["Parkering", "Parking"], service: ["Service", "Service"], reparationer: ["Reparationer", "Repairs"],
+  daek: ["Dæk", "Tyres"], syn: ["Syn", "Inspection"], bilpleje: ["Bilpleje", "Car care"], forsikring: ["Forsikring", "Insurance"], vejhjaelp: ["Vejhjælp", "Roadside assistance"],
+};
+
+/** Hvad bilen koster om måneden ud fra ejerens egne tal. */
+function oekonomi(data, { mere, sprog: s }) {
+  const da = s === "da";
+  if (!data.udfyldt) return besked(da ? "Der er ingen tal endnu. Skriv dem under Indstillinger, Enheder og tjenester, Energimoduler." : "There are no figures yet. Enter them under Settings, Devices & services, Energimoduler.");
+  const grupper = data.grupper.filter((g) => g.poster.length);
+  const postNavn = (p) => (p === "finansiering_kr" && data.leasing ? (da ? "Leasingydelse" : "Lease payment") : POST[p]?.[da ? 0 : 1] ?? esc(p));
+  const el = data.maaltStroem;
+  return `<div class="em-info"><strong>${beloeb(data.prMaaned, s)}</strong> ${da ? "om måneden" : "a month"}</div>
+    <div class="em-bjaelke" aria-hidden="true">${grupper.map((g) => `<i style="flex:${g.kr} 0 0;background:${GRUPPE[g.gruppe].farve}"></i>`).join("")}</div>
+    <ul class="em-liste">${grupper.map((g) => `<li><i style="background:${GRUPPE[g.gruppe].farve}"></i><span>${GRUPPE[g.gruppe][s]}</span><b>${beloeb(g.kr, s)}</b></li>${mere ? g.poster.map((p) => `<li class="em-under"><span>${postNavn(p.post)}</span><b>${beloeb(p.kr, s)}</b></li>`).join("") : ""}`).join("")}</ul>
+    <p class="em-bund">${da ? "Om året" : "A year"}: <strong>${beloeb(data.prAar, s)}</strong>${data.prKm != null ? ` · ${da ? "pr. km" : "per km"}: <strong>${kr(data.prKm, s)}</strong>` : ""}</p>
+    ${mereKnap(mere, s, da ? ["Vis posterne ▼", "Skjul posterne ▲"] : ["Show the items ▼", "Hide the items ▲"])}
+    ${mere ? noteliste([
+      da ? "Alt er dine egne tal, regnet om til en måned. Tomme felter tæller ikke med." : "These are your own figures, converted to one month. Empty fields are not counted.",
+      el && (da ? `Strømmen er bilens ladelog for ${maanedTekst(el.maaned, s)}: ${tal(el.kwh, s)} kWh.` : `Electricity is the car's charge log for ${maanedTekst(el.maaned, s)}: ${tal(el.kwh, s)} kWh.`),
+      el?.kwhUdenPris > 0 && (da ? `${tal(el.kwhUdenPris, s)} kWh af dem har ingen pris, fx ladninger ude.` : `${tal(el.kwhUdenPris, s)} kWh of them have no price, e.g. charges away from home.`),
+      data.harBil && !el && !grupper.some((g) => g.poster.some((p) => p.post === "stroem")) && (da ? "Strømmen kommer med, når ladeloggen har en hel måned med pris." : "Electricity is included once the charge log has a full month with a price."),
+      data.prKm != null && (da ? `Prisen pr. km er regnet med ${tal(data.kmAar, s)} km om året.` : `The cost per km uses ${tal(data.kmAar, s)} km a year.`),
+    ]) : ""}`;
+}
+
+// --- Kommunen og Danmark ---
+
+const kommuneNavn = (nr) => KOMMUNER.find(([n]) => n === nr)?.[1] || nr;
+const mio = (kwh, s) => (kwh >= 1e6 ? `${tal(kwh / 1e6, s, 1)} ${s === "da" ? "mio." : "million"} kWh` : `${tal(kwh, s)} kWh`);
+const FORSINKELSE = { da: "Energinet opgør tallene 9-15 dage efter.", en: "Energinet settles the figures 9-15 days later." };
+
+/** Hvor meget af kommunens forbrug dens egen vedvarende energi dækker. */
+function kommune(data, { mere, valgt, sprog: s }) {
+  const da = s === "da";
+  const navn = esc(kommuneNavn(data.kommune));
+  const v = data.dage.find((d) => d.dato === valgt);
+  const vis = (x) => procent(x, s, x < 10 ? 1 : 0);
+  const sidst = data.dage.length - 1;
+  const max = Math.max(1, ...data.dage.map((d) => d.andel));
+  return `<div class="em-info em-lang" aria-live="polite"><strong>${vis(v ? v.andel : data.andel)}</strong> ${v
+      ? `${dagTekst(v.dato, s)}`
+      : da ? `af strømmen i ${navn} kom fra kommunens egen vind, sol og anden vedvarende energi` : `of the power used in ${navn} came from the municipality's own wind, solar and other renewables`}</div>
+    <div class="em-graf em-lav">${data.dage.map((d, i) => `<button type="button" data-tid="${d.dato}" class="em-soejle${d.dato === valgt ? " em-valgt" : ""}" aria-pressed="${d.dato === valgt}" aria-label="${esc(`${dagTekst(d.dato, s)}: ${vis(d.andel)}`)}"><span class="em-fyld" style="height:${Math.max(2, (d.andel / max) * 100).toFixed(1)}%;background:${GROEN}"></span>${i === 0 || i === sidst ? `<span class="em-akse">${dagTekst(d.dato, s)}</span>` : ""}</button>`).join("")}</div>
+    ${mereKnap(mere, s)}
+    ${mere ? noteliste([
+      da ? `Den højeste søjle er ${vis(max)}. ${navn} bruger ${mio(data.kwhPrDag, s)} om dagen i snit.` : `The highest bar is ${vis(max)}. ${navn} uses ${mio(data.kwhPrDag, s)} a day on average.`,
+      da ? "Tallet regnes time for time. Overskud fra en blæsende time tæller ikke med i de andre timer." : "The figure is calculated hour by hour. A surplus from a windy hour does not count towards other hours.",
+      FORSINKELSE[s],
+    ]) + kildeLinje(data, s) : ""}`;
+}
+
+const FORBRUGER = {
+  Erhverv: { da: "Erhverv", en: "Businesses", farve: HUS },
+  Privat: { da: "Private hjem", en: "Homes", farve: GROEN },
+  "Offentlig forvaltning, undervisning og sundhed": { da: "Det offentlige", en: "Public sector", farve: GUL },
+};
+const OVERSAT = {
+  "Region Hovedstaden": "Capital Region", "Region Sjælland": "Zealand", "Region Syddanmark": "Southern Denmark", "Region Midtjylland": "Central Jutland", "Region Nordjylland": "North Jutland",
+  "Parcel- og rækkehuse": "Houses", Etageejendom: "Flats", Fritidshuse: "Holiday homes", Andet: "Other",
+};
+const landNavn = (n, s) => esc(s === "da" ? n.replace(/^Region /, "").replace("Etageejendom", "Lejligheder") : OVERSAT[n] || n);
+
+/** Danmarks elforbrug i den seneste uge, Energinet har opgjort. */
+function danmark(data, { mere, sprog: s }) {
+  const da = s === "da";
+  const raekker = (titel, r) => (r.length ? `<h3>${titel}</h3><ul class="em-liste">${r.map((x) => `<li><span>${landNavn(x.navn, s)}</span><b>${procent(x.andel, s, 0)}</b></li>`).join("")}</ul>` : "");
+  return `<div class="em-info"><strong>${mio(data.kwhPrDag, s)}</strong> ${da ? "om dagen i snit" : "a day on average"}</div>
+    <div class="em-bjaelke" aria-hidden="true">${data.forbrugere.map((x) => `<i style="flex:${x.kwh} 0 0;background:${FORBRUGER[x.navn]?.farve || INGEN}"></i>`).join("")}</div>
+    <ul class="em-liste">${data.forbrugere.map((x) => `<li><i style="background:${FORBRUGER[x.navn]?.farve || INGEN}"></i><span>${FORBRUGER[x.navn]?.[s] || esc(x.navn)}</span><b>${procent(x.andel, s, 0)}</b></li>`).join("")}</ul>
+    ${mereKnap(mere, s, da ? ["Regioner og boliger ▼", "Vis mindre ▲"] : ["Regions and homes ▼", "Show less ▲"])}
+    ${mere ? raekker(da ? "Regioner" : "Regions", data.regioner) + raekker(da ? "Private hjem" : "Homes", data.boliger) + noteliste([
+      data.elvarme != null && (da ? `Boliger med elvarme eller varmepumpe bruger ${procent(data.elvarme, s, 0)} af hjemmenes strøm.` : `Homes with electric heating or a heat pump use ${procent(data.elvarme, s, 0)} of the power used in homes.`),
+      da ? `Tallene er for ${data.dage} hele døgn. ${FORSINKELSE.da}` : `The figures cover ${data.dage} full days. ${FORSINKELSE.en}`,
+    ]) + kildeLinje(data, s) : ""}`;
+}
+
+const periode = (fra, til, s) => `${dagTekst(fra, s)}–${dagTekst(til, s)}`;
+
+// Kort, der ikke følger et prisområde: hvordan de tegnes, og hvad der står øverst til højre.
+const ANDRE = {
+  ladninger: [ladninger, (d, s) => maanedTekst(d.maaned.maaned, s)],
+  "hjemme-ude": [hjemmeUde, (d) => String(d.aar.aar)],
+  husstand: [husstand, (d, s, valgt) => maanedTekst((d.maaneder.find((m) => m.maaned === valgt) || d.maaneder.at(-1)).maaned, s)],
+  aftryk: [aftryk, () => ""],
+  oekonomi: [oekonomi, () => ""],
+  kommune: [kommune, (d, s) => periode(d.dage[0].dato, d.dage.at(-1).dato, s)],
+  danmark: [danmark, (d, s) => periode(d.fra, d.til, s)],
+};
 
 export const MODULER = {
   elpris: { da: "Elpris", en: "Power price" },
@@ -337,11 +536,16 @@ export const MODULER = {
   mix: { da: "Elnettet lige nu", en: "The grid right now" },
   ladninger: { da: "Mine ladninger", en: "My charges" },
   "hjemme-ude": { da: "Hjemme eller ude", en: "Home or away" },
+  oekonomi: { da: "Bilens økonomi", en: "Car costs" },
+  husstand: { da: "Husstandens elforbrug", en: "Household electricity" },
+  aftryk: { da: "Bil og husstand", en: "Car and home" },
+  kommune: { da: "Hvor grøn er min kommune?", en: "How green is my municipality?" },
+  danmark: { da: "Danmarks elforbrug", en: "Denmark's power use" },
 };
 
 /**
  * HTML for ét modul.
- * @param {"elpris"|"co2"|"mix"|"ladninger"|"hjemme-ude"} modul
+ * @param {keyof typeof MODULER} modul
  * @param {object|null} data   dataformatet, { fejl } eller null (hentes)
  * @param {{ sprog?: string, titel?: string, dag?: 0|1, valgt?: string|null, faste?: boolean, mere?: boolean, nu?: number, mix?: boolean, noegletal?: boolean }} [valg]
  */
@@ -351,11 +555,11 @@ export function tegn(modul, data, valg = {}) {
   const titel = valg.titel ?? MODULER[modul][s];
   const mgl = mangler(data, s);
   if (mgl) return ramme(titel, besked(mgl), null, s);
-  if (BIL.includes(modul)) {
-    const under = modul === "ladninger"
-      ? datoTekst(`${data.maaned.maaned}-15T12:00:00Z`, s, { month: "long", year: "numeric" })
-      : String(data.aar.aar);
-    return ramme(titel, (modul === "ladninger" ? ladninger : hjemmeUde)(data, { mere: valg.mere, sprog: s }), null, s, `<span class="em-tid">${esc(under)}</span>`);
+  if (ANDRE[modul]) {
+    if (modul === "husstand" && !data.harMaaler) return ramme(titel, besked(mangler({ fejl: "ingen_maaler" }, s)), null, s);
+    const [indhold, under] = ANDRE[modul];
+    const tid = under(data, s, valg.valgt);
+    return ramme(titel, indhold(data, { mere: valg.mere, valgt: valg.valgt, sprog: s }), null, s, tid && `<span class="em-tid">${esc(tid)}</span>`);
   }
   if (modul === "mix") {
     const visMix = valg.mix !== false;
@@ -428,6 +632,17 @@ export const CSS = `
   .em-log b { color: ${GROEN}; font-weight: 600; }
   .em-bjaelke { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 8px 0 12px; background: var(--em-streg); }
   .em-bjaelke i { display: block; }
+  .em-bjaelke { gap: 1px; }
+  .em-stak { display: flex; flex-direction: column; width: 100%; min-height: 2px; border-radius: 3px 3px 0 0; overflow: hidden; background: var(--em-streg); }
+  .em-stak i { display: block; }
+  .em-valgt .em-stak, .em-soejle:hover .em-stak { box-shadow: 0 0 0 2px var(--em-tekst); }
+  .em-lav { height: 64px; margin-top: 8px; }
+  .em-lang { line-height: 1.4; }
+  .em .em-noegle { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0 0 4px; font-size: 12px; color: var(--em-daempet); }
+  .em-noegle i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+  .em .em-under { padding-left: 17px; color: var(--em-daempet); font-size: 12px; }
+  .em .em-under b { font-weight: 400; }
+  .em h3 { margin: 12px 0 4px; font-size: 13px; line-height: 1.4; font-weight: 600; }
   @container (max-width: 285px) { .em-mix { flex-direction: column; align-items: stretch; gap: 10px; } .em-donut { align-self: center; } }
   @container (max-width: 270px) { .em-graf { gap: 1px; } }
 `;

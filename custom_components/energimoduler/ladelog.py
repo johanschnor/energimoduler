@@ -10,7 +10,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
-from .beregn import DANSK_TID, TIME, hel_time, iso, laes_utc
+from .beregn import DANSK_TID, TIME, iso, laes_utc
+from .maaler import BIL_FELTER, Maaler, fordel
 
 FORMAT = 1
 # En pause i ladningen, der er kortere end dette, deler den ikke i to.
@@ -20,10 +21,9 @@ SMART_PAUSE = timedelta(hours=24)
 # Nulstilles tælleren midt i en ladning, er det stadig den samme.
 NULSTIL_PAUSE = timedelta(minutes=10)
 IGANG = timedelta(minutes=15)
-# Ingen elbil lader langsommere (6 A) eller hurtigere end dette, i kW.
-MINDSTE_KW, STOERSTE_KW = 1.4, 400
+# Ingen elbil lader langsommere end dette (6 A), i kW.
+MINDSTE_KW = 1.4
 MINDSTE_KWH = 0.1
-GEM_TIMER = timedelta(days=4)
 GEM_LADNINGER = timedelta(days=800)
 VIS_LADNINGER = 20
 
@@ -32,7 +32,7 @@ def _dansk(tid: str) -> datetime:
     return laes_utc(tid).astimezone(DANSK_TID)
 
 
-class Ladelog:
+class Ladelog(Maaler):
     """Én bils ladninger. Hele tilstanden ligger i `d` og kan gemmes som JSON."""
 
     def __init__(self, gemt: dict[str, Any] | None = None, *, nu: datetime) -> None:
@@ -56,35 +56,14 @@ class Ladelog:
             self.lader_siden = None
         self.lader = lader
 
-    def saet_timer(self, timer: list[dict[str, Any]], nu: datetime) -> None:
-        """Husk timens pris og CO2, så en ladning over midnat også kan regnes ud."""
-        for t in timer:
-            self.d["timer"][t["tid"]] = [t["pris"], t["co2"]]
-        graense = iso(nu - GEM_TIMER)
-        self.d["timer"] = {k: v for k, v in self.d["timer"].items() if k >= graense}
-
     def maal(
         self, kwh: float, nu: datetime, *, uaendret_til: datetime | None, sted: str, fastpris: float | None
     ) -> None:
         """Tælleren viser `kwh`. `uaendret_til` er sidste gang, den viste det gamle tal."""
-        sidst = self.d["sidst"]
-        if sidst is None:
-            self.d["sidst"] = {"kwh": kwh, "tid": iso(nu)}
+        nyt = self.laes(kwh, nu)
+        if nyt is None:
             return
-        foer, foer_tid = sidst["kwh"], laes_utc(sidst["tid"])
-        ny = kwh - foer
-        nulstillet = sidst.get("nulstillet", False)
-        if ny < 0:
-            if kwh >= 0.9 * foer:
-                return  # tælleren hopper lidt frem og tilbage; det er ikke en ny ladning
-            nulstillet, ny = True, kwh
-        self.d["sidst"] = {"kwh": kwh, "tid": iso(nu)}
-        if ny == 0 and nulstillet:
-            self.d["sidst"]["nulstillet"] = True  # afgøres, når tælleren går i gang igen
-        if ny > STOERSTE_KW * (nu - foer_tid) / TIME + 1:
-            return  # tælleren er skiftet eller var væk et øjeblik
-        if ny == 0:
-            return
+        ny, foer_tid, nulstillet = nyt
         kandidater = [foer_tid, uaendret_til, self.lader_siden, nu - ny / MINDSTE_KW * TIME]
         fra = min(max(t for t in kandidater if t), nu)
         aaben = self.d["aaben"]
@@ -103,7 +82,8 @@ class Ladelog:
         aaben["kwh"] = round(aaben["kwh"] + ny, 3)
         if aaben["sted"] == "ukendt":
             aaben["sted"] = sted
-        self._fordel(aaben["timer"], fra, nu, ny)
+        for time, del_kwh in fordel(fra, nu, ny).items():
+            aaben["timer"][time] = aaben["timer"].get(time, 0) + del_kwh
 
     @staticmethod
     def _samme(aaben: dict[str, Any], fra: datetime, nulstillet: bool) -> bool:
@@ -111,20 +91,6 @@ class Ladelog:
         if nulstillet:
             return pause <= NULSTIL_PAUSE
         return pause <= (SMART_PAUSE if aaben["fraNul"] else PAUSE)
-
-    @staticmethod
-    def _fordel(timer: dict[str, float], fra: datetime, til: datetime, kwh: float) -> None:
-        """Fordel energien på de timer, den er ladet i."""
-        hele = til - fra
-        t = fra
-        while t < til:
-            slut = min(hel_time(t) + TIME, til)
-            noegle = iso(hel_time(t))
-            timer[noegle] = timer.get(noegle, 0) + kwh * ((slut - t) / hele)
-            t = slut
-        if not hele:
-            noegle = iso(hel_time(til))
-            timer[noegle] = timer.get(noegle, 0) + kwh
 
     def _regn(self, l: dict[str, Any], fastpris: float | None) -> dict[str, Any]:
         """Ladningen med pris og CO2. Et beløb, der ikke kan regnes helt ud, er None."""
@@ -167,12 +133,46 @@ class Ladelog:
         slut = laes_utc(aaben["slut"])
         return nu - slut < IGANG or bool(self.lader_siden and slut >= self.lader_siden)
 
+    def _alle(self, fastpris: float | None) -> list[dict[str, Any]]:
+        """Loggen med den åbne ladning til sidst."""
+        aaben = self.d["aaben"]
+        med = aaben and aaben["kwh"] >= MINDSTE_KWH
+        return [*self.d["ladninger"], *([self._regn(aaben, fastpris)] if med else [])]
+
+    def pr_maaned(self) -> dict[str, dict[str, float]]:
+        """Bilens ladning i hver måned, fra loggen begyndte."""
+        ud: dict[str, dict[str, float]] = {}
+        for l in self._alle(None):
+            m = ud.setdefault(_dansk(l["start"]).strftime("%Y-%m"), dict.fromkeys(BIL_FELTER, 0.0))
+            m["kwh"] += l["kwh"]
+            if l["co2Kg"] is not None:
+                m["co2Kg"] += l["co2Kg"]
+                m["co2Kwh"] += l["kwh"]
+            if l["sted"] == "hjemme":
+                m["hjemmeKwh"] += l["kwh"]
+                m["hjemmeCo2Kg"] += l["co2Kg"] or 0
+        return ud
+
+    def sidste_maaned(self, nu: datetime, fastpris: float | None) -> dict[str, Any] | None:
+        """Hvad ladningen kostede i den seneste hele måned, hvis loggen dækker den."""
+        slut = nu.astimezone(DANSK_TID).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        start = (slut - timedelta(days=1)).replace(day=1)
+        if laes_utc(self.d["siden"]) > start:
+            return None
+        i = [l for l in self._alle(fastpris) if start <= _dansk(l["start"]) < slut]
+        kendt = [l for l in i if l["kr"] is not None]
+        return {
+            "maaned": start.strftime("%Y-%m"),
+            "kr": round(sum(l["kr"] for l in kendt), 2) if kendt or not i else None,
+            "kwh": round(sum(l["kwh"] for l in i), 1),
+            "kwhUdenPris": round(sum(l["kwh"] for l in i if l["kr"] is None), 1),
+        }
+
     def oversigt(self, nu: datetime, fastpris: float | None) -> dict[str, Any]:
         """Det, bilens kort tegnes ud fra (docs/dataformat.md)."""
-        alle = list(self.d["ladninger"])
-        aaben = self.d["aaben"]
-        if aaben and aaben["kwh"] >= MINDSTE_KWH:
-            alle.append({**self._regn(aaben, fastpris), "igang": self._igang(nu)})
+        alle = self._alle(fastpris)
+        if len(alle) > len(self.d["ladninger"]):
+            alle[-1]["igang"] = self._igang(nu)
         her = nu.astimezone(DANSK_TID)
         i_aar = [l for l in alle if _dansk(l["start"]).year == her.year]
         maaned = [l for l in i_aar if _dansk(l["start"]).month == her.month]

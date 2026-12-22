@@ -7,6 +7,7 @@ from pathlib import Path
 
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
@@ -54,9 +55,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: EnergimodulerEntry) -> b
     entry.async_on_unload(coordinator.async_add_listener(send))
     entry.async_on_unload(async_track_time_change(hass, ny_time, minute=0, second=0))
     entry.async_on_unload(entry.add_update_listener(_genindlaes))
+
+    @callback
+    def klar() -> None:
+        # Kortene spørger kun områder, der er klar, og det er området først efter opsætningen.
+        if entry.state is ConfigEntryState.LOADED:
+            send()
+            async_dispatcher_send(hass, SIGNAL_BIL)
+
+    entry.async_on_unload(entry.async_on_state_change(klar))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    send()
-    async_dispatcher_send(hass, SIGNAL_BIL)
     return True
 
 

@@ -1,6 +1,6 @@
 # Energimoduler
 
-Små moduler til Home Assistant og iPhone, der viser elprisen, CO₂ og hvor strømmen kommer fra i Danmark, og hvad din elbil har ladet. Tallene om elnettet hentes direkte fra Energinet, og bilens tal kommer fra dine egne sensorer. Du skal ikke bruge en konto eller en nøgle, og intet sendes til andre.
+Små moduler til Home Assistant og iPhone, der viser elprisen, CO₂ og hvor strømmen kommer fra i Danmark, og hvad din elbil og dit hjem bruger. Tallene om elnettet hentes direkte fra Energinet, og tallene om bil og hjem kommer fra dine egne sensorer. Du skal ikke bruge en konto eller en nøgle, og intet sendes til andre.
 
 [English below](#english)
 
@@ -13,6 +13,11 @@ Små moduler til Home Assistant og iPhone, der viser elprisen, CO₂ og hvor str
 | **Elnettet lige nu** | Produktionsmix og fire nøgletal |
 | **Mine ladninger** | Månedens ladninger med kWh, pris og CO₂, og de seneste ladninger |
 | **Hjemme eller ude** | Hvor stor en del af årets ladninger der var hjemme |
+| **Bilens økonomi** | Hvad bilen koster om måneden, om året og pr. km, ud fra dine egne tal |
+| **Husstandens elforbrug** | Elmålerens forbrug måned for måned med pris og CO₂, og bilens del af det |
+| **Bil og husstand** | CO₂ fra bil og husstand måned for måned, og de måneder, der fylder mest |
+| **Hvor grøn er min kommune?** | Hvor meget af kommunens strøm der kom fra dens egen vedvarende energi de seneste 30 dage |
+| **Danmarks elforbrug** | Hvem der bruger strømmen, i den seneste uge, Energinet har opgjort |
 
 Tryk på en søjle for at se tallet for timen. Under **Forklaring** står farverne, de bedste timer, hvad prisen dækker, og kilden.
 
@@ -34,14 +39,14 @@ Uden HACS: kopiér mappen `custom_components/energimoduler` til `config/custom_c
 Kortene kan sættes op i brugerfladen eller i YAML:
 
 ```yaml
-type: custom:energimoduler-elpris   # eller -co2, -mix, -ladninger eller -hjemme-ude
+type: custom:energimoduler-elpris   # eller -co2 og -mix
 omraade: DK2        # valgfrit: ellers bruges det område, du har sat op først
 titel: Strøm i dag  # valgfrit
 ```
 
 `energimoduler-mix` har desuden `mix: false` og `noegletal: false`, hvis du kun vil se det ene.
 
-De to bilkort bruger `bil: Navnet` i stedet for `omraade`, hvis du har flere biler.
+De andre kort hedder `-ladninger`, `-hjemme-ude`, `-oekonomi`, `-husstand`, `-aftryk`, `-kommune` og `-danmark`. De bruger ikke `omraade`. De tre om bilen kan have `bil: Navnet`, hvis du har flere biler, og `energimoduler-kommune` skal have kommunens nummer, fx `kommune: "751"`. Vælg den nemmest i kortets indstillinger.
 
 Farverne følger dit tema.
 
@@ -63,6 +68,28 @@ Sådan føres loggen:
 - En pause på under en time deler ikke ladningen i to. Begynder tælleren forfra ved hver ladning, må pausen være op til et døgn, så smart ladning om natten tæller som én.
 - Ladninger ude har ingen pris, fordi ladestanderen bestemmer den. CO₂ regnes altid med tallene for bilens prisområde.
 - Fjerner du bilen eller området i Home Assistant, slettes loggen.
+
+## Bilens økonomi
+
+Vælg **Tilføj bilens økonomi** samme sted, som du tilføjer bilen, og skriv de tal, du kender. Alt andet end navnet er valgfrit, og du kan rette tallene bagefter.
+
+- Intet anslås. Et tomt felt tæller ikke med.
+- Værditabet er din egen procent af bilens værdi ved ejerårets start. Ved leasing ligger det i ydelsen.
+- Vælger du en bil med ladelog, og lader du **Strøm** stå tom, bruges det, ladningerne kostede i den seneste hele måned. Ladninger ude har ingen pris i loggen, så skriv dem under **Ladning ude**.
+
+## Husstanden
+
+![Husstandens elforbrug, Bil og husstand, Hvor grøn er min kommune? og Danmarks elforbrug](docs/billeder/husstand.png)
+
+Vælg **Tilføj elmåler**, og peg på den sensor, der tæller husets forbrug i kWh. Har du solceller, er det den strøm, du køber fra nettet.
+
+- Har Home Assistant fulgt måleren længe, vises de sidste 12 måneders forbrug med det samme. Pris og CO₂ tælles fra den dag, du tilføjer den.
+- Har du også tilføjet bilen, vises dens del for sig. Det regnes med, at den lader gennem den samme elmåler, når den er hjemme.
+- **Bil og husstand** virker også, hvis du kun har det ene.
+
+## Kommunen og Danmark
+
+De to kort kræver ingen opsætning ud over at vælge kommune. Energinet opgør tallene 9-15 dage efter, så perioden står altid på kortet. Kommunens tal regnes time for time: Overskud fra en blæsende time tæller ikke med i de andre timer.
 
 ## Hvad er med i prisen?
 
@@ -103,7 +130,7 @@ Tallene og visningen er adskilt af [et fast dataformat](docs/dataformat.md). Kø
 
 ## English
 
-Small modules for Home Assistant and iPhone showing the Danish power price, CO₂ and where the power comes from, and what your electric car has charged. The grid figures come straight from Energinet. No account or key is needed, and nothing is sent to anyone else.
+Small modules for Home Assistant and iPhone showing the Danish power price, CO₂ and where the power comes from, and what your electric car and home use. The grid figures come straight from Energinet. No account or key is needed, and nothing is sent to anyone else.
 
 Requires Home Assistant 2026.1 or later.
 
@@ -119,6 +146,10 @@ The price is the spot price including VAT, without transport and tax. You can tu
 ### Your electric car
 
 Choose **Add car** on the Energimoduler page under **Devices & services**, and pick the sensors you already have from the car or the charger: energy charged (kWh, per charge or total, not daily), and optionally whether it is charging and whether it is at home. The integration keeps a charging log from that day, stored only in your Home Assistant, and shows it in **My charges** and **Home or away**. If you have the unofficial [Clever integration](https://github.com/ham-der-udvikleren/clever-home-assistant), its sensors are already selected.
+
+### Car costs, your home, your municipality and Denmark
+
+In the same place you can choose **Add car costs** (your own figures; empty fields are not counted) and **Add electricity meter** (the sensor for the power the house buys, in kWh). If Home Assistant already has statistics for the meter, the last 12 months of use are shown right away. Cost and CO₂ are counted from the day you add it. **How green is my municipality?** and **Denmark's power use** need no setup beyond choosing the municipality. Energinet settles those figures 9-15 days later, so the card always shows the period.
 
 ### Widgets on iPhone and iPad
 

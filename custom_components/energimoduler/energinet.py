@@ -35,6 +35,36 @@ def pause_fra_svar(retry_after: str | None, tekst: str) -> int:
     return max(1, min(int(m.group(1)), 3600)) if m else STANDARD_PAUSE
 
 
+async def hent_raekker(
+    session: ClientSession,
+    datasaet: str,
+    fra: datetime,
+    til: datetime | None = None,
+    *,
+    filter_: dict[str, list[str]] | None = None,
+    **mere: str,
+) -> list[dict]:
+    """Rækkerne i et datasæt. Uden `til` hentes alt til nu og frem."""
+    params = {"start": _tid(fra), "timezone": "UTC", "limit": "10000", **mere}
+    if til:
+        params["end"] = _tid(til)
+    if filter_:
+        params["filter"] = json.dumps(filter_)
+    try:
+        async with session.get(
+            f"{BASE}/{datasaet}", params=params, timeout=ClientTimeout(total=30)
+        ) as svar:
+            if svar.status == 429:
+                raise EnerginetPause(
+                    pause_fra_svar(svar.headers.get("Retry-After"), await svar.text())
+                )
+            if svar.status != 200:
+                raise EnerginetFejl(f"{datasaet} svarede {svar.status}")
+            return (await svar.json()).get("records") or []
+    except (ClientError, TimeoutError, ValueError) as fejl:
+        raise EnerginetFejl(f"{datasaet}: {fejl!r}") from fejl
+
+
 class Energinet:
     """Ét prisområde."""
 
@@ -42,37 +72,20 @@ class Energinet:
         self._session = session
         self._omraade = omraade
 
-    async def _hent(self, datasaet: str, start: str, slut: str | None = None, **mere: str) -> list[dict]:
-        params = {
-            "start": start,
-            "timezone": "UTC",
-            "filter": json.dumps({"PriceArea": [self._omraade]}),
-            "limit": "10000",
-            **mere,
-        }
-        if slut:
-            params["end"] = slut
-        try:
-            async with self._session.get(
-                f"{BASE}/{datasaet}", params=params, timeout=ClientTimeout(total=30)
-            ) as svar:
-                if svar.status == 429:
-                    raise EnerginetPause(
-                        pause_fra_svar(svar.headers.get("Retry-After"), await svar.text())
-                    )
-                if svar.status != 200:
-                    raise EnerginetFejl(f"{datasaet} svarede {svar.status}")
-                return (await svar.json()).get("records") or []
-        except (ClientError, TimeoutError, ValueError) as fejl:
-            raise EnerginetFejl(f"{datasaet}: {fejl!r}") from fejl
+    async def _hent(
+        self, datasaet: str, fra: datetime, til: datetime | None = None, **mere: str
+    ) -> list[dict]:
+        return await hent_raekker(
+            self._session, datasaet, fra, til, filter_={"PriceArea": [self._omraade]}, **mere
+        )
 
     async def _priser(self, fra: datetime, til: datetime) -> list[dict]:
         return await self._hent(
-            "DayAheadPrices", _tid(fra), _tid(til), columns="TimeUTC,DayAheadPriceDKK"
+            "DayAheadPrices", fra, til, columns="TimeUTC,DayAheadPriceDKK"
         )
 
     async def _co2(self, datasaet: str, fra: datetime, til: datetime) -> list[dict]:
-        return await self._hent(datasaet, _tid(fra), _tid(til), columns="Minutes5UTC,CO2Emission")
+        return await self._hent(datasaet, fra, til, columns="Minutes5UTC,CO2Emission")
 
     async def hent(self, navn: str, nu: datetime) -> Any:
         """Ét af datasættene i const.ALDER."""
@@ -87,7 +100,7 @@ class Energinet:
             # Kan være flere timer forsinket, så der ledes efter den nyeste.
             r = await self._hent(
                 "GenerationProdTypeExchange",
-                _tid(nu - timedelta(hours=24)),
+                nu - timedelta(hours=24),
                 sort="TimeUTC DESC",
                 limit="1",
             )

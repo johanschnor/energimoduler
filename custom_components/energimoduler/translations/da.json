@@ -84,6 +84,183 @@
       "abort": {
         "reconfigure_successful": "Bilen er rettet"
       }
+    },
+    "husstand": {
+      "entry_type": "Elmåler",
+      "initiate_flow": {
+        "user": "Tilføj elmåler",
+        "reconfigure": "Ret elmåleren"
+      },
+      "step": {
+        "user": {
+          "title": "Tilføj din elmåler",
+          "description": "Vælg den sensor, der tæller, hvor meget strøm huset køber. Har Home Assistant fulgt den længe, hentes de sidste 12 måneders forbrug med det samme. Pris og CO₂ tælles fra i dag.",
+          "data": {
+            "energi": "Købt strøm",
+            "fastpris": "Fast elpris"
+          },
+          "data_description": {
+            "energi": "Hele husets forbrug i kWh, fx fra elmålerens HAN-port. Har du solceller, så vælg den strøm, du køber fra nettet.",
+            "fastpris": "Valgfri. Din egen pris pr. kWh. Lad feltet være tomt for at bruge elprisen time for time."
+          }
+        },
+        "reconfigure": {
+          "title": "Ret elmåleren",
+          "description": "Tallene, der allerede er talt, beholdes.",
+          "data": {
+            "energi": "Købt strøm",
+            "fastpris": "Fast elpris"
+          },
+          "data_description": {
+            "energi": "Hele husets forbrug i kWh, fx fra elmålerens HAN-port. Har du solceller, så vælg den strøm, du køber fra nettet.",
+            "fastpris": "Valgfri. Din egen pris pr. kWh. Lad feltet være tomt for at bruge elprisen time for time."
+          }
+        }
+      },
+      "abort": {
+        "already_configured": "Der er allerede en elmåler i området. Ret den i stedet.",
+        "reconfigure_successful": "Elmåleren er rettet"
+      }
+    },
+    "oekonomi": {
+      "entry_type": "Bilens økonomi",
+      "initiate_flow": {
+        "user": "Tilføj bilens økonomi",
+        "reconfigure": "Ret tallene"
+      },
+      "step": {
+        "user": {
+          "title": "Bilens økonomi",
+          "description": "Skriv de tal, du kender. Tomme felter tæller ikke med, og intet anslås. Tallene gemmes kun hos dig.",
+          "data": {
+            "navn": "Navn",
+            "bil": "Bil med ladelog",
+            "km_aar": "Kørsel pr. år"
+          },
+          "data_description": {
+            "navn": "Fx bilens model. Kortet bruger navnet, hvis du har flere biler.",
+            "bil": "Valgfri. Giver prisen på strøm fra bilens egne ladninger.",
+            "km_aar": "Valgfri. Bruges til prisen pr. km."
+          },
+          "sections": {
+            "anskaffelse": {
+              "name": "Køb og finansiering",
+              "data": {
+                "finansiering": "Betalt med",
+                "koebspris": "Købspris",
+                "koebsdato": "Købsdato",
+                "afskrivning": "Værditab pr. år",
+                "finansiering_kr": "Lån eller leasing pr. måned",
+                "ejerafgift": "Ejerafgift pr. halvår"
+              },
+              "data_description": {
+                "afskrivning": "Dit eget skøn i procent, fx 15. Regnes af bilens værdi ved ejerårets start. Bruges ikke ved leasing.",
+                "finansiering_kr": "Ved lån: kun renter og gebyrer, ikke afdrag. Ved leasing: hele ydelsen."
+              }
+            },
+            "drift": {
+              "name": "Drift, pr. måned",
+              "data": {
+                "stroem": "Strøm",
+                "braendstof": "Brændstof",
+                "ladeabonnement": "Ladeabonnement",
+                "ladegebyrer": "Ladning ude",
+                "broafgift": "Bro og vej",
+                "parkering": "Parkering"
+              },
+              "data_description": {
+                "stroem": "Lad feltet være tomt, hvis du har valgt en bil ovenfor. Så bruges ladeloggens tal for den seneste hele måned."
+              }
+            },
+            "vedligehold": {
+              "name": "Vedligeholdelse",
+              "data": {
+                "service": "Service pr. år",
+                "reparationer": "Reparationer pr. år",
+                "daek": "Dæk og dækskifte pr. år",
+                "syn": "Syn pr. år",
+                "bilpleje": "Bilpleje pr. måned"
+              }
+            },
+            "forsikring": {
+              "name": "Forsikring",
+              "data": {
+                "forsikring": "Forsikring pr. år",
+                "vejhjaelp": "Vejhjælp pr. år"
+              }
+            }
+          }
+        },
+        "reconfigure": {
+          "title": "Ret tallene",
+          "description": "Tomme felter tæller ikke med.",
+          "data": {
+            "navn": "Navn",
+            "bil": "Bil med ladelog",
+            "km_aar": "Kørsel pr. år"
+          },
+          "data_description": {
+            "navn": "Fx bilens model. Kortet bruger navnet, hvis du har flere biler.",
+            "bil": "Valgfri. Giver prisen på strøm fra bilens egne ladninger.",
+            "km_aar": "Valgfri. Bruges til prisen pr. km."
+          },
+          "sections": {
+            "anskaffelse": {
+              "name": "Køb og finansiering",
+              "data": {
+                "finansiering": "Betalt med",
+                "koebspris": "Købspris",
+                "koebsdato": "Købsdato",
+                "afskrivning": "Værditab pr. år",
+                "finansiering_kr": "Lån eller leasing pr. måned",
+                "ejerafgift": "Ejerafgift pr. halvår"
+              },
+              "data_description": {
+                "afskrivning": "Dit eget skøn i procent, fx 15. Regnes af bilens værdi ved ejerårets start. Bruges ikke ved leasing.",
+                "finansiering_kr": "Ved lån: kun renter og gebyrer, ikke afdrag. Ved leasing: hele ydelsen."
+              }
+            },
+            "drift": {
+              "name": "Drift, pr. måned",
+              "data": {
+                "stroem": "Strøm",
+                "braendstof": "Brændstof",
+                "ladeabonnement": "Ladeabonnement",
+                "ladegebyrer": "Ladning ude",
+                "broafgift": "Bro og vej",
+                "parkering": "Parkering"
+              },
+              "data_description": {
+                "stroem": "Lad feltet være tomt, hvis du har valgt en bil ovenfor. Så bruges ladeloggens tal for den seneste hele måned."
+              }
+            },
+            "vedligehold": {
+              "name": "Vedligeholdelse",
+              "data": {
+                "service": "Service pr. år",
+                "reparationer": "Reparationer pr. år",
+                "daek": "Dæk og dækskifte pr. år",
+                "syn": "Syn pr. år",
+                "bilpleje": "Bilpleje pr. måned"
+              }
+            },
+            "forsikring": {
+              "name": "Forsikring",
+              "data": {
+                "forsikring": "Forsikring pr. år",
+                "vejhjaelp": "Vejhjælp pr. år"
+              }
+            }
+          }
+        }
+      },
+      "error": {
+        "navn_mangler": "Skriv et navn",
+        "navn_brugt": "Navnet er allerede brugt"
+      },
+      "abort": {
+        "reconfigure_successful": "Tallene er rettet"
+      }
     }
   },
   "selector": {
@@ -91,6 +268,13 @@
       "options": {
         "dk1": "Vest for Storebælt (DK1)",
         "dk2": "Øst for Storebælt (DK2)"
+      }
+    },
+    "finansiering": {
+      "options": {
+        "kontant": "Kontant",
+        "laan": "Billån",
+        "leasing": "Leasing"
       }
     }
   },
