@@ -46,7 +46,7 @@ class EnergimodulerConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Det eneste trin."""
         if user_input is not None:
-            omraade = user_input.pop(CONF_OMRAADE)
+            omraade = user_input.pop(CONF_OMRAADE).upper()
             await self.async_set_unique_id(omraade)
             self._abort_if_unique_id_configured()
             return self.async_create_entry(
@@ -56,9 +56,11 @@ class EnergimodulerConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_OMRAADE, default=OMRAADER[0]): selector.SelectSelector(
+                    # Home Assistant kræver små bogstaver i nøglerne til oversættelserne.
+                    vol.Required(CONF_OMRAADE, default=OMRAADER[0].lower()): selector.SelectSelector(
                         selector.SelectSelectorConfig(
-                            options=OMRAADER, translation_key=CONF_OMRAADE
+                            options=[o.lower() for o in OMRAADER],
+                            translation_key=CONF_OMRAADE,
                         )
                     ),
                     **_prisfelter({}),

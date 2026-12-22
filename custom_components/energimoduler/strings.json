@@ -35,8 +35,8 @@
   "selector": {
     "omraade": {
       "options": {
-        "DK1": "West of the Great Belt (DK1)",
-        "DK2": "East of the Great Belt (DK2)"
+        "dk1": "West of the Great Belt (DK1)",
+        "dk2": "East of the Great Belt (DK2)"
       }
     }
   },

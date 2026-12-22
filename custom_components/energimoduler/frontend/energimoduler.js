@@ -21,7 +21,7 @@ const sidensSprog = () => (document.querySelector("home-assistant")?.hass?.langu
 function lavKort(modul) {
   return class extends HTMLElement {
     #hass; #config = {}; #data = null; #afmeld = null; #forsoeg = 0; #ur = null; #html = "";
-    #valg = { dag: 0, valgt: null };
+    #valg = { dag: 0, valgt: null, mere: false };
     #igen = () => this.#tegn(); // farvevalget gælder alle kort på siden
 
     static getStubConfig() { return {}; }
@@ -29,7 +29,7 @@ function lavKort(modul) {
       const felter = ["omraade", "titel", ...(modul === "mix" ? ["mix", "noegletal"] : [])];
       return { schema: felter.map((f) => SKEMA[f]), computeLabel: (f) => NAVNE[sidensSprog()][f.name] };
     }
-    getCardSize() { return modul === "mix" ? 9 : 7; }
+    getCardSize() { return modul === "mix" ? 9 : 4; }
     getGridOptions() { return { columns: 12, min_columns: 6 }; }
 
     setConfig(config) {
@@ -83,13 +83,14 @@ function lavKort(modul) {
       if (!k) return;
       const d = k.dataset;
       if (d.tid) this.#valg.valgt = this.#valg.valgt === d.tid ? null : d.tid;
-      else if (d.dag) this.#valg = { dag: Number(d.dag), valgt: null };
+      else if (d.dag) this.#valg = { ...this.#valg, dag: Number(d.dag), valgt: null };
+      else if (d.mere !== undefined) this.#valg.mere = d.mere === "1";
       else if (d.faste !== undefined) {
         try { localStorage.setItem(FASTE, d.faste); } catch { /* privat vindue */ }
         window.dispatchEvent(new Event(FASTE));
       }
       // Tegningen laves forfra, så fokus skal tilbage på den samme knap.
-      const vej = d.tid ? `[data-tid="${d.tid}"]` : d.dag ? `[data-dag="${d.dag}"]` : "[data-faste]";
+      const vej = d.tid ? `[data-tid="${d.tid}"]` : d.dag ? `[data-dag="${d.dag}"]` : d.mere !== undefined ? "[data-mere]" : "[data-faste]";
       this.#tegn();
       this.shadowRoot.querySelector(vej)?.focus({ preventScroll: true });
     }

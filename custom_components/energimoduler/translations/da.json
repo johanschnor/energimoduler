@@ -35,8 +35,8 @@
   "selector": {
     "omraade": {
       "options": {
-        "DK1": "Vest for Storebælt (DK1)",
-        "DK2": "Øst for Storebælt (DK2)"
+        "dk1": "Vest for Storebælt (DK1)",
+        "dk2": "Øst for Storebælt (DK2)"
       }
     }
   },

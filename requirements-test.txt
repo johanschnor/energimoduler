@@ -1,2 +1,4 @@
-pytest-homeassistant-custom-component
-home-assistant-frontend
+# Versionerne hører sammen: testpakken følger Home Assistant 2026.10.4.
+pytest-homeassistant-custom-component==0.13.375
+home-assistant-frontend==20260930.5
+habluetooth==7.1.2

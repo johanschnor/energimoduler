@@ -59,11 +59,11 @@ async def test_opsaetning_i_brugerfladen(hass, energinet, freezer):
     freezer.move_to(NU)
     svar = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     assert svar["type"] is FlowResultType.FORM
-    svar = await hass.config_entries.flow.async_configure(svar["flow_id"], {"omraade": "DK2", "moms": False, "tillaeg": 0.4})
+    svar = await hass.config_entries.flow.async_configure(svar["flow_id"], {"omraade": "dk2", "moms": False, "tillaeg": 0.4})
     assert svar["type"] is FlowResultType.CREATE_ENTRY
     assert svar["data"] == {"omraade": "DK2"} and svar["options"] == {"moms": False, "tillaeg": 0.4}
     igen = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
-    igen = await hass.config_entries.flow.async_configure(igen["flow_id"], {"omraade": "DK2", "moms": True, "tillaeg": 0})
+    igen = await hass.config_entries.flow.async_configure(igen["flow_id"], {"omraade": "dk2", "moms": True, "tillaeg": 0})
     assert igen["type"] is FlowResultType.ABORT
 
 

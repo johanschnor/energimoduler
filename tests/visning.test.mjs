@@ -49,8 +49,8 @@ test("farver: tredjedele, faste grænser og ens værdier", () => {
 test("dagen mod 30 dage", () => {
   assert.equal(dagNiveau(data(), "pris", 0, NU).niveau, "lav");
   assert.equal(dagNiveau(data({ snit30: { pris: null, co2: null } }), "pris", 0, NU), null);
-  assert.match(tekst(vis("co2")), /høj CO₂-udledning, 20\s% over snittet/);
-  assert.match(tekst(vis("elpris")), /billig, 23\s% under snittet/);
+  assert.match(tekst(vis("co2", { mere: true })), /høj CO₂-udledning, 20\s% over snittet/);
+  assert.match(tekst(vis("elpris", { mere: true })), /billig, 23\s% under snittet/);
 });
 
 test("danske tal bruger komma, engelske punktum", () => {
@@ -64,8 +64,8 @@ test("affald nævnes som ikke vedvarende, og timen for mixet står der", () => {
 });
 
 test("prisen siger, hvad den dækker", () => {
-  assert.match(tekst(vis("elpris")), /Spotpris inkl\. moms, uden transport og afgift\./);
-  assert.match(tekst(vis("elpris", {}, data({ pris: { moms: false, tillaeg: 0.5 } }))), /Spotpris uden moms og 0,50\skr\.\/kWh i fast tillæg\./);
+  assert.match(tekst(vis("elpris", { mere: true })), /Spotpris inkl\. moms, uden transport og afgift\./);
+  assert.match(tekst(vis("elpris", { mere: true }, data({ pris: { moms: false, tillaeg: 0.5 } }))), /Spotpris uden moms og 0,50\skr\.\/kWh i fast tillæg\./);
 });
 
 test("valgt søjle viser tallet, og i morgen før kl. 13 forklares", () => {
@@ -94,4 +94,15 @@ test("overskriften kan ikke smugle HTML ind", () => {
 test("ingen emojis eller ikoner", () => {
   const kode = ["visning", "energimoduler"].map((f) => readFileSync(new URL(`../custom_components/energimoduler/frontend/${f}.js`, import.meta.url), "utf8")).join("");
   assert.doesNotMatch(kode, /\p{Extended_Pictographic}/u);
+});
+
+test("kortet er kort, indtil man beder om forklaringen", () => {
+  const kort = tekst(vis("elpris"));
+  assert.match(kort, /^ ?Elpris I dag I morgen 0,80\skr\.\/kWh nu/);
+  assert.doesNotMatch(kort, /Tryk|Grøn|snittet|Spotpris|Kilde|time for time/);
+  assert.match(kort, /Forklaring/);
+  // Samme tal som i nøgletallene: den seneste måling, ikke timens snit.
+  assert.match(tekst(vis("co2")), /131 g CO₂\/kWh nu/);
+  assert.match(tekst(vis("elpris", { dag: 1 })), /0,78\skr\.\/kWh i snit/);
+  assert.match(tekst(vis("co2", { mere: true })), /Grøn:.*Grønneste 3 timer.*Kilde: Energinet/);
 });

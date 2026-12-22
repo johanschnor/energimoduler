@@ -95,12 +95,14 @@ export function dagNiveau(data, felt, dag, nu) {
 
 // --- Moduler ---
 
-const ramme = (titel, indhold, data, s) => `
+const ramme = (titel, indhold, data, s, vaelger = "") => `
   <section class="em">
-    ${titel ? `<h2>${esc(titel)}</h2>` : ""}
+    ${titel || vaelger ? `<header>${titel ? `<h2>${esc(titel)}</h2>` : ""}${vaelger}</header>` : ""}
     ${indhold}
-    ${data?.kilde ? `<p class="em-kilde">${s === "da" ? "Kilde" : "Source"}: <a href="${esc(data.kilde.url)}" target="_blank" rel="noreferrer">${esc(data.kilde.navn)}</a> (${esc(data.kilde.licens)})</p>` : ""}
+    ${data ? kildeLinje(data, s) : ""}
   </section>`;
+
+const kildeLinje = (data, s) => (data.kilde ? `<p class="em-kilde">${s === "da" ? "Kilde" : "Source"}: <a href="${esc(data.kilde.url)}" target="_blank" rel="noreferrer">${esc(data.kilde.navn)}</a> (${esc(data.kilde.licens)})</p>` : "");
 
 const CO2 = "CO₂";
 const besked = (tekst) => `<p class="em-tom">${esc(tekst)}</p>`;
@@ -126,7 +128,7 @@ function prisIndhold(pris, s) {
 }
 
 /** Elpris eller CO₂ time for time. felt: "pris" | "co2". */
-function soejler({ data, felt, dag = 0, valgt = null, faste = false, sprog: s, nu }) {
+function soejler({ data, felt, dag = 0, valgt = null, faste = false, mere = false, sprog: s, nu }) {
   const da = s === "da";
   const pris = felt === "pris";
   const timer = timerFor(data, dag, nu).filter((t) => t[felt] != null);
@@ -140,9 +142,14 @@ function soejler({ data, felt, dag = 0, valgt = null, faste = false, sprog: s, n
   const vis = (t) => (pris ? krPrKwh(t.pris, s) : `${tal(t.co2, s)} g ${CO2}/kWh`);
   const note = (t) => (pris ? "" : t.co2Kilde === "maalt" ? (da ? " · målt" : " · measured") : da ? " · prognose" : " · forecast");
   const v = timer.find((t) => t.tid === valgt);
+  // Uden et valg vises timen nu, eller dagens snit, når det er i morgen.
+  const nuTime = dag === 0 && timer.find((t) => Date.parse(t.tid) === start);
+  const snit = timer.reduce((a, t) => a + t[felt], 0) / timer.length;
   const info = v
     ? `<strong>${esc(vis(v))}</strong> ${da ? "kl." : "at"} ${klokken(v.tid, s)}${note(v)}`
-    : `<span class="em-hint">${pris ? (da ? "Tryk på en søjle for at se prisen" : "Tap a bar to see the price") : da ? `Tryk på en søjle for at se ${CO2} for timen` : `Tap a bar to see ${CO2} for the hour`}</span>`;
+    : nuTime
+      ? `<strong>${esc(vis({ ...nuTime, co2: data.co2Nu ?? nuTime.co2 }))}</strong> ${da ? "nu" : "now"}`
+      : `<strong>${esc(vis({ pris: snit, co2: snit }))}</strong> ${da ? "i snit" : "on average"}`;
   const g = FASTE[felt];
   const noegle = faste
     ? pris
@@ -161,9 +168,12 @@ function soejler({ data, felt, dag = 0, valgt = null, faste = false, sprog: s, n
         ${erNu ? `<span class="em-nu">${da ? "Nu" : "Now"}</span>` : ""}<span class="em-fyld" style="height:${Math.max(3, (Math.max(0, t[felt]) / max) * 100).toFixed(1)}%;background:${farve(t[felt])}"></span>
         ${maerker.has(i) ? `<span class="em-akse">${klokken(t.tid, s)}</span>` : ""}</button>`;
     }).join("")}</div>
-    <p class="em-note">${noegle} <button type="button" class="em-link" data-faste="${faste ? "" : "1"}">${faste ? (da ? "Brug dagens egne farver" : "Use the day's own colours") : da ? "Brug faste grænser" : "Use fixed thresholds"}</button></p>
+    <button type="button" class="em-mere" data-mere="${mere ? "" : "1"}" aria-expanded="${mere}">${mere ? (da ? "Skjul forklaring ▲" : "Hide details ▲") : da ? "Forklaring ▼" : "Details ▼"}</button>
+    ${mere ? `<p class="em-note">${noegle} <button type="button" class="em-link" data-faste="${faste ? "" : "1"}">${faste ? (da ? "Brug dagens egne farver" : "Use the day's own colours") : da ? "Brug faste grænser" : "Use fixed thresholds"}</button></p>
     ${niveauLinje(data, felt, dag, nu, s)}
-    ${vindueLinje(data, felt, nu, s)}`;
+    ${vindueLinje(data, felt, nu, s)}
+    ${pris ? `<p class="em-note">${prisIndhold(data.pris, s)}</p>` : ""}
+    ${kildeLinje(data, s)}` : ""}`;
 }
 
 function niveauLinje(data, felt, dag, nu, s) {
@@ -236,8 +246,8 @@ function noegletal(data, nu, s) {
 }
 
 export const MODULER = {
-  elpris: { da: "Elpris time for time", en: "Power price hour by hour" },
-  co2: { da: `${CO2} time for time`, en: `${CO2} hour by hour` },
+  elpris: { da: "Elpris", en: "Power price" },
+  co2: { da: CO2, en: CO2 },
   mix: { da: "Elnettet lige nu", en: "The grid right now" },
 };
 
@@ -245,7 +255,7 @@ export const MODULER = {
  * HTML for ét modul.
  * @param {"elpris"|"co2"|"mix"} modul
  * @param {object|null} data   dataformatet, { fejl } eller null (hentes)
- * @param {{ sprog?: string, titel?: string, dag?: 0|1, valgt?: string|null, faste?: boolean, nu?: number, mix?: boolean, noegletal?: boolean }} [valg]
+ * @param {{ sprog?: string, titel?: string, dag?: 0|1, valgt?: string|null, faste?: boolean, mere?: boolean, nu?: number, mix?: boolean, noegletal?: boolean }} [valg]
  */
 export function tegn(modul, data, valg = {}) {
   const s = valg.sprog === "da" ? "da" : "en";
@@ -259,7 +269,8 @@ export function tegn(modul, data, valg = {}) {
   }
   const felt = modul === "elpris" ? "pris" : "co2";
   const dag = valg.dag === 1 ? 1 : 0;
-  return ramme(titel, dagVaelger(dag, s) + foraeldet(data, nu, s) + soejler({ data, felt, dag, valgt: valg.valgt, faste: valg.faste, sprog: s, nu }) + (felt === "pris" ? `<p class="em-note">${prisIndhold(data.pris, s)}</p>` : ""), data, s);
+  // Kilden står under forklaringen, så kortet er roligt, indtil man beder om mere.
+  return ramme(titel, foraeldet(data, nu, s) + soejler({ data, felt, dag, valgt: valg.valgt, faste: valg.faste, mere: valg.mere, sprog: s, nu }), null, s, dagVaelger(dag, s));
 }
 
 // Farver og skrift kan sættes udefra med --em-*. Ellers følges Home Assistants tema.
@@ -267,7 +278,8 @@ export const CSS = `
   .em { --em-tekst: var(--primary-text-color, #111); --em-daempet: var(--secondary-text-color, #666); --em-svag: var(--disabled-text-color, #aaa); --em-streg: var(--divider-color, #ddd);
     padding: 20px; color: var(--em-tekst); font-size: 14px; line-height: 1.5; container-type: inline-size; }
   .em * { box-sizing: border-box; }
-  .em h2 { margin: 0 0 12px; font-size: 14px; line-height: 1.3; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  .em header { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 10px; }
+  .em h2 { margin: 0; font-size: 14px; line-height: 1.3; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
   .em h3 { margin: 0 0 10px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--em-daempet); }
   .em p { margin: 8px 0 0; }
   .em hr { border: 0; border-top: 1px dashed var(--em-streg); margin: 18px 0; }
@@ -275,13 +287,14 @@ export const CSS = `
   .em button:focus-visible { outline: 2px solid var(--primary-color, #16a34a); outline-offset: 2px; }
   .em-tom { color: var(--em-daempet); }
   .em-advarsel { color: var(--warning-color, #b45309); }
-  .em-faner { display: inline-flex; border: 1px solid var(--em-streg); margin-bottom: 12px; }
-  .em .em-faner button { padding: 6px 12px; font-size: 12px; font-weight: 700; color: var(--em-daempet); }
+  .em-faner { display: inline-flex; border: 1px solid var(--em-streg); margin-left: auto; }
+  .em .em-faner button { padding: 4px 10px; font-size: 12px; font-weight: 700; color: var(--em-daempet); }
   .em .em-faner button + button { border-left: 1px solid var(--em-streg); }
   .em .em-faner button[aria-pressed="true"] { background: var(--em-tekst); color: var(--card-background-color, #fff); }
-  .em-info { min-height: 22px; }
-  .em-hint { color: var(--em-daempet); }
-  .em-graf { display: flex; gap: 2px; height: 150px; margin-bottom: 30px; }
+  .em-info { min-height: 24px; color: var(--em-daempet); }
+  .em-info strong { font-size: 17px; }
+  .em .em-mere { margin-top: 2px; font-size: 12px; color: var(--em-daempet); }
+  .em-graf { display: flex; gap: 2px; height: 100px; margin: 2px 0 26px; }
   .em .em-soejle { position: relative; flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
   .em-fyld { display: block; width: 100%; border-radius: 3px 3px 0 0; }
   .em-gaaet .em-fyld { opacity: .35; }

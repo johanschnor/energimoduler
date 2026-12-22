@@ -8,9 +8,11 @@ Små moduler til Home Assistant, der viser elprisen, CO₂ og hvor strømmen kom
 
 | Modul | Viser |
 |---|---|
-| **Elpris time for time** | Prisen i dag og i morgen, og de billigste 3 timer i træk |
-| **CO₂ time for time** | CO₂ fra strømmen i dag og i morgen, og de grønneste 3 timer i træk |
+| **Elpris** | Prisen time for time i dag og i morgen, og de billigste 3 timer i træk |
+| **CO₂** | CO₂ fra strømmen time for time i dag og i morgen, og de grønneste 3 timer i træk |
 | **Elnettet lige nu** | Produktionsmix og fire nøgletal |
+
+Tryk på en søjle for at se tallet for timen. Under **Forklaring** står farverne, de bedste timer, hvad prisen dækker, og kilden.
 
 ## Installation
 
