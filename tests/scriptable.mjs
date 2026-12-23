@@ -5,9 +5,9 @@ const AsyncFunction = (async () => {}).constructor;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Kører et script. svar(url) giver { status, tekst }. Returnerer widgetten, beskeden og de kald, der blev lavet. */
-export async function koer(fil, { familie = "small", app = false, parameter = null, sprog = "da-DK", skaerm = [393, 852], moerk = false, nu = null, lager = new Map(), svar, valg = -1 } = {}) {
+export async function koer(fil, { familie = "small", app = false, parameter = null, sprog = "da-DK", skaerm = [393, 852], moerk = false, nu = null, lager = new Map(), svar, valg = -1, ring = new Map(), felter = [] } = {}) {
   const kald = [];
-  const ud = { kald, lager, widget: null, besked: null, vist: null };
+  const ud = { kald, lager, widget: null, besked: null, beskeder: [], kaldt: [], vist: null };
   class Color {
     constructor(hex, alfa = 1) { if (!/^#[0-9a-f]{6}$/i.test(hex)) throw new Error(`farve ${hex}`); this.css = hex + Math.round(alfa * 255).toString(16).padStart(2, "0"); }
     static dynamic(l, m) { return moerk ? m : l; }
@@ -25,8 +25,9 @@ export async function koer(fil, { familie = "small", app = false, parameter = nu
   const font = (vaegt) => (str) => ({ str, vaegt });
   const Font = { systemFont: font(400), boldSystemFont: font(700) };
   class DrawContext {
-    svg = ""; #sti; #fyld; #font; #farve; #midt = false;
-    setFont(f) { this.#font = f; } setTextColor(c) { this.#farve = c; } setFillColor(c) { this.#fyld = c; }
+    svg = ""; #sti; #streg; #bredde = 1; #fyld; #font; #farve; #midt = false;
+    setFont(f) { this.#font = f; } setTextColor(c) { this.#farve = c; } setFillColor(c) { this.#fyld = c; } setStrokeColor(c) { this.#streg = c; } setLineWidth(b) { this.#bredde = b; }
+    strokePath() { this.svg += `<path d="${this.#sti.d}" fill="none" stroke="${this.#streg.css}" stroke-width="${this.#bredde}"/>`; }
     setTextAlignedCenter() { this.#midt = true; } setTextAlignedLeft() { this.#midt = false; }
     addPath(p) { this.#sti = p; } fillPath() { this.svg += `<path d="${this.#sti.d}" fill="${this.#fyld.css}"/>`; }
     drawTextInRect(t, r) { this.svg += `<text x="${this.#midt ? r.x + r.width / 2 : r.x}" y="${r.y + this.#font.str * 0.95}" font-size="${this.#font.str}" fill="${this.#farve.css}"${this.#midt ? ' text-anchor="middle"' : ""}>${esc(t)}</text>`; }
@@ -46,15 +47,16 @@ export async function koer(fil, { familie = "small", app = false, parameter = nu
     setPadding(...p) { this.kant = p; }
     async presentMedium() { ud.vist = this; }
   }
-  class Alert { knapper = []; addAction(t) { this.knapper.push(t); } addCancelAction(t) { this.luk = t; } async presentAlert() { ud.besked = this; return valg; } }
+  class Alert { knapper = []; felter = []; addTextField(p, t = "") { this.felter.push(t); } addSecureTextField(p, t = "") { this.felter.push(t); } textFieldValue(i) { return felter[i] ?? this.felter[i]; } addAction(t) { this.knapper.push(t); } addCancelAction(t) { this.luk = t; } async presentAlert() { ud.beskeder.push(this); ud.besked = this; return Array.isArray(valg) ? valg.shift() ?? -1 : valg; } }
   class Request {
     constructor(url) { this.url = url; }
-    async loadString() { kald.push(this.url); const s = await svar(this.url); this.response = { statusCode: s.status }; return s.tekst; }
+    async loadString() { kald.push(this.url); ud.kaldt.push(this); const s = await svar(this.url, this); this.response = { statusCode: s.status }; return s.tekst; }
   }
   const fm = { cacheDirectory: () => "", joinPath: (a, b) => `${a}/${b}`, readString: (p) => { if (!lager.has(p)) throw new Error("findes ikke"); return lager.get(p); }, writeString: (p, t) => void lager.set(p, t) };
   class Dato extends Date { constructor(...a) { super(...(a.length || nu == null ? a : [nu])); } static now() { return nu ?? Date.now(); } }
   const globale = {
     Color, Size, Point, Rect, Path, Font, DrawContext, ListWidget, Alert, Request, Date: Dato,
+    Keychain: { contains: (k) => ring.has(k), get: (k) => ring.get(k), set: (k, v) => void ring.set(k, v) },
     FileManager: { local: () => fm }, console: { warn() {}, log() {} },
     Device: { preferredLanguages: () => [sprog], isPad: () => false, screenSize: () => new Size(...skaerm) },
     config: { runsInApp: app, runsInWidget: !app, widgetFamily: app ? null : familie }, args: { widgetParameter: parameter },

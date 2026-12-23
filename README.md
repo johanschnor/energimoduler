@@ -103,15 +103,30 @@ Hvert område får fem sensorer, du kan bruge i automatiseringer: elpris, CO₂,
 
 ![Elpris, CO₂ og Elnettet som widgets](docs/billeder/widgets.png)
 
-Elpris, CO₂ og Elnettet findes også som widgets til hjemmeskærmen og låseskærmen. De kræver ikke Home Assistant, kun den gratis app [Scriptable](https://scriptable.app).
+Widgets til hjemmeskærmen og låseskærmen med den gratis app [Scriptable](https://scriptable.app).
+
+| Script | Viser | Kræver |
+|---|---|---|
+| [Elpris](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-elpris.js), [CO₂](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-co2.js), [Elnettet](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-mix.js) | I dag og i morgen, time for time, og produktionsmixet | Intet |
+| [Elpris, 90 dage](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-elpris-90.js), [CO₂, 90 dage](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-co2-90.js) | Dagens gennemsnit som linje, og fra laveste til højeste time som bånd | Intet |
+| [Mine ladninger](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-ladninger.js), [Hjemme eller ude](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-hjemme-ude.js), [Bilens økonomi](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-oekonomi.js) | Det samme som kortene om bilen | Home Assistant eller den lokale udgave |
+| [Samlet CO₂](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-aftryk.js), [Samlet kWh](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-forbrug.js) | Bil og husstand måned for måned | Home Assistant eller den lokale udgave |
+
+![Widgets med 90 dage, ladninger og økonomi, med opdigtede tal for bilen](docs/billeder/widgets-flere.png)
 
 1. Hent Scriptable i App Store.
-2. Åbn et af de tre scripts her på din iPhone, og kopiér hele teksten: [Elpris](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-elpris.js), [CO₂](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-co2.js) eller [Elnettet](https://raw.githubusercontent.com/johanschnor/energimoduler/main/iphone/energimoduler-mix.js).
+2. Åbn et af scripts i tabellen på din iPhone, og kopiér hele teksten.
 3. Åbn Scriptable, tryk på plus, sæt teksten ind, og giv scriptet et navn.
 4. Hold fingeren på hjemmeskærmen, vælg **Rediger** og **Tilføj widget**, find **Scriptable**, og vælg en størrelse.
 5. Hold fingeren på widgetten, vælg **Rediger widget**, og vælg scriptet under **Script**.
 
 Bor du øst for Storebælt, så skriv `DK2` under **Parameter**. Moms og et fast tillæg pr. kWh vælges øverst i scriptet. Et tryk på widgetten viser farverne, de bedste timer og kilden. iOS bestemmer selv, hvornår widgetten opdateres, typisk hvert kvarter eller sjældnere.
+
+**90 dage:** Kør scriptet én gang i Scriptable, før du laver widgetten. Energinet begrænser, hvor hurtigt man må hente, så CO₂ kan kræve, at du kører det igen efter et par minutter. Derefter hentes kun de nye dage.
+
+**Bil og husstand:** Kræver Energimoduler 0.5.0 eller nyere med bil eller elmåler sat op. Kør scriptet i Scriptable, og skriv adressen på din Home Assistant og en adgangsnøgle. Nøglen laver du i Home Assistant under din profil, **Sikkerhed**, **Langtidsholdbare adgangstokens**. Den giver adgang til hele din Home Assistant og gemmes kun i telefonens nøglering. Du skriver den én gang, og alle scripts deler den. Bruger du den lokale udgave, så start den med `--netvaerk`, skriv dens adresse, og lad nøglen være tom.
+
+En adresse som `homeassistant.local:8123` virker kun på dit eget wi-fi. Ude vises de sidst hentede tal med dato. Har du adgang udefra med `https`, så brug den adresse. Har du flere biler, så skriv bilens navn under **Parameter**.
 
 ## Uden Home Assistant
 
@@ -151,7 +166,7 @@ Projektet er ikke lavet af eller for Energinet.
 
 ## Udvikling
 
-Tallene og visningen er adskilt af [et fast dataformat](docs/dataformat.md). Kør testene med `python -m pytest` og `node --test tests/*.test.mjs`. Widgetterne rettes i `iphone/kilde.js`, og `node scripts/iphone.mjs` laver de tre scripts. Udgaven uden Home Assistant ligger i `lokal` og testes med `python3 tests/lokal_uden_ha.py`.
+Tallene og visningen er adskilt af [et fast dataformat](docs/dataformat.md). Kør testene med `python -m pytest` og `node --test tests/*.test.mjs`. Widgetterne rettes i `iphone/kilde`, og `node scripts/iphone.mjs` laver de færdige scripts. Udgaven uden Home Assistant ligger i `lokal` og testes med `python3 tests/lokal_uden_ha.py`.
 
 ---
 
@@ -180,7 +195,10 @@ In the same place you can choose **Add car costs** (your own figures; empty fiel
 
 ### Widgets on iPhone and iPad
 
-The three grid modules also work as widgets with the free app [Scriptable](https://scriptable.app), without Home Assistant. Copy one of the scripts in [`iphone`](iphone) (not `kilde.js`), paste it into a new script in Scriptable, add a Scriptable widget to your Home Screen and choose the script under **Edit Widget**. Write `DK2` under **Parameter** if you live east of the Great Belt.
+The modules also work as widgets with the free app [Scriptable](https://scriptable.app). Copy one of the scripts in [`iphone`](iphone) (not the folder `kilde`), paste it into a new script in Scriptable, add a Scriptable widget to your Home Screen and choose the script under **Edit Widget**. Write `DK2` under **Parameter** if you live east of the Great Belt.
+
+- `elpris`, `co2` and `mix` show the grid today and tomorrow, and `elpris-90` and `co2-90` the latest 90 days. They need nothing else. Run the 90-day scripts once in Scriptable first; CO₂ may need a second run after a few minutes, because Energinet limits how fast you may fetch.
+- `ladninger` (charges), `hjemme-ude` (home or away), `oekonomi` (car costs), `aftryk` (total CO₂) and `forbrug` (total kWh) get your own figures from Home Assistant with Energimoduler 0.5.0 or later, or from the local edition. Run the script in Scriptable and enter the address and a long-lived access token from your Home Assistant profile. The token gives access to your whole Home Assistant and is stored only in the phone's keychain. For the local edition, start it with `--netvaerk` and leave the token empty.
 
 ### Without Home Assistant
 

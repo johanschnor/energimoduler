@@ -56,7 +56,7 @@ test("affald tæller ikke som vedvarende, og timen står der", async () => {
 });
 
 test("hver størrelse kan tegnes, på dansk og engelsk", async () => {
-  for (const modul of Object.keys(MODULER)) {
+  for (const modul of ["elpris", "co2", "mix"]) {
     for (const familie of ["small", "medium", "large", "accessoryRectangular", "accessoryCircular", "accessoryInline"]) {
       for (const sprog of ["da-DK", "en-GB"]) {
         const r = await kør(modul, { familie, sprog });
@@ -99,7 +99,7 @@ test("gamle tal siger, hvornår de er fra", async () => {
 });
 
 test("uden tal vises en besked i stedet for en tom widget", async () => {
-  for (const modul of Object.keys(MODULER)) assert.match(alt(await kør(modul, { svar: async () => { throw new Error("intet net"); } })), /Ingen tal fra Energinet/);
+  for (const modul of ["elpris", "co2", "mix", "elpris-90", "co2-90"]) assert.match(alt(await kør(modul, { svar: async () => { throw new Error("intet net"); } })), /Ingen tal fra Energinet/);
 });
 
 test("mixet vises, selv om priserne mangler", async () => {

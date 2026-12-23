@@ -78,6 +78,7 @@ Kortene `husstand` og `aftryk` får det samme fra `husstand.py`:
 ```
 
 - Op til 12 måneder, ældst først. Den sidste er altid måneden nu. `pris` og `kilde` er som for bilen.
+- `samletKwh` er `{ "hus", "bil" }` uden overlap: husets forbrug uden bilen, og al bilens ladning, også ude. En del, der ikke er målt, er `null`.
 - `bilKwh` er det, bilen ladede hjemme, og er en del af `kwh`. Den er `null` før bilens ladelog begyndte.
 - `aftryk.husKg` er uden bilens ladning hjemme, og `bilKg` er al bilens ladning. `helt` er sand, når mindst 95 % af forbruget er talt med. Kun de måneder kan være den største.
 - Uden elmåler er `harMaaler` falsk. Fejl: `{ "fejl": "ingen_maaler" }`, når der hverken er måler eller bil.

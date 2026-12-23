@@ -408,6 +408,9 @@ def lav_server(program: Program, adresse: str, port: int) -> ThreadingHTTPServer
                 return self._send(200, fil.read_bytes(), slags)
             if sti.path == "/api/status":
                 return self._json(program.status())
+            # Widgets på telefonen bruger samme adresse som i Home Assistant.
+            if sti.path.removeprefix("/api/energimoduler/") in ("bil", "husstand", "oekonomi"):
+                return self._json(program.kort("abonner_" + sti.path.rsplit("/", 1)[1]))
             slags = parse_qs(sti.query).get("slags", [""])[0]
             if sti.path == "/api/kort" and slags in KORT:
                 return self._json(program.kort(slags))

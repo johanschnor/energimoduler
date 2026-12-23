@@ -88,6 +88,11 @@ def byg(
             "maaned": m,
             "kwh": round(v["kwh"], 1),
             "bilKwh": round(hjemme, 1) if b else None,
+            # Uden overlap: husets eget forbrug, og al bilens ladning, også ude.
+            "samletKwh": {
+                "hus": round(v["kwh"] - hjemme, 1) if hus else None,
+                "bil": round(b["kwh"], 1) if b else None,
+            },
             "kr": {"sum": round(v["kr"], 2) if v["krKwh"] > 0 else None, "kwh": round(v["krKwh"], 1)},
             "co2Kg": {
                 "sum": round(v["co2G"] / 1000, 2) if v["co2Kwh"] > 0 else None,

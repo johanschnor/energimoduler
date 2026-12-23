@@ -15,6 +15,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.typing import ConfigType
 
+from .api import HjemView
 from .bil import lager
 from .const import DOMAIN, SIGNAL_BIL, SIGNAL_DATA, VERSION
 from .coordinator import EnergiCoordinator, EnergimodulerEntry
@@ -33,6 +34,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     )
     add_extra_js_url(hass, f"{sti}/energimoduler.js")
     registrer(hass)
+    hass.http.register_view(HjemView)
     return True
 
 

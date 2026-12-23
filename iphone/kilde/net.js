@@ -1,18 +1,4 @@
-// Energimoduler: @TITEL@ som widget på iPhone og iPad. Kræver appen Scriptable.
-// https://github.com/johanschnor/energimoduler · MIT
-// Tal: Energinet, Energi Data Service, CC BY 4.0. Hentes direkte, uden konto.
-
-// --- Dine valg ---
-const OMRAADE = "DK1"; // DK1 er vest for Storebælt, DK2 er øst for. Kan også skrives under Parameter på widgetten.
-const MOMS = true; // false: prisen vises uden moms
-const TILLAEG = 0; // fast beløb i kr. pr. kWh, fx 0.95 til transport og afgift
-// -----------------
-
-const MODUL = "@MODUL@";
-const BASE = "https://api.energidataservice.dk/dataset";
-const TIME = 3600000;
-const MINUT = 60000;
-const FARVE = { groen: "#16a34a", gul: "#f59e0b", roed: "#dc2626", graa: "#8e8e93" };
+// Elpris, CO₂ og Elnettet: timerne i dag og i morgen.
 const KILDER = {
   vind: { da: "Vind", en: "Wind", farve: "#16a34a", felter: ["OffshoreWindPower", "OnshoreWindPower"] },
   sol: { da: "Sol", en: "Solar", farve: "#facc15", felter: ["SolarPower"] },
@@ -26,63 +12,9 @@ const VEDVARENDE = ["vind", "sol", "biomasse", "vandkraft"];
 const HVERT = { priser: 30, co2: 5, prognose: 30, mix: 10 }; // minutter mellem hentninger
 const BRUGER = { elpris: ["priser"], co2: ["co2", "prognose"], mix: ["mix", "priser", "co2", "prognose"] }[MODUL];
 
-const da = (Device.preferredLanguages()[0] || "").startsWith("da");
-const nu = Date.now();
-const valgt = String(args.widgetParameter || "").toUpperCase().match(/DK[12]/);
-const omraade = valgt ? valgt[0] : OMRAADE;
-const familie = config.widgetFamily || "medium";
+const TITEL = { elpris: da ? "Elpris" : "Power price", co2: "CO₂", mix: da ? "Elnettet" : "The grid" }[MODUL];
 
-// --- Tid og tal. Dagen er altid dansk, også når telefonen er i udlandet. ---
 
-const DELE = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Copenhagen", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
-function dansk(ms) {
-  const d = {};
-  for (const p of DELE.formatToParts(new Date(ms))) d[p.type] = p.value;
-  return { dato: `${d.year}-${d.month}-${d.day}`, time: d.hour };
-}
-function datoFor(dage) {
-  const d = new Date(`${dansk(nu).dato}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + dage);
-  return d.toISOString().slice(0, 10);
-}
-function midnat(dage) {
-  const dato = datoFor(dage);
-  const utc = Date.parse(`${dato}T00:00:00Z`);
-  return dansk(utc - 2 * TIME).dato === dato ? utc - 2 * TIME : utc - TIME;
-}
-const heltal = (ms) => Math.floor(ms / TIME) * TIME;
-const laesUtc = (t) => Date.parse(t.replace(/Z?$/, "Z"));
-const tal = (v, dec, mindst = dec) => v.toLocaleString(da ? "da-DK" : "en-GB", { minimumFractionDigits: mindst, maximumFractionDigits: dec });
-const procent = (v, dec = 1) => tal(v, dec, 0) + (da ? "\u00a0%" : "%");
-const klokken = (ms) => `${dansk(ms).time}${da ? "." : ":"}00`;
-const dagNavn = (ms) => (dansk(ms).dato === datoFor(0) ? (da ? "i dag" : "today") : da ? "i morgen" : "tomorrow");
-const enhed = (felt) => (felt === "pris" ? (da ? "kr./kWh" : "DKK/kWh") : "g CO₂/kWh");
-const vis = (v, felt) => tal(v, felt === "pris" ? 2 : 0);
-
-// --- Hentning. Alle Energimoduler deler det gemte, så Energinet ikke kaldes for tit. ---
-
-const fm = FileManager.local();
-const sti = (navn) => fm.joinPath(fm.cacheDirectory(), `energimoduler-${navn}.json`);
-function laes(navn) {
-  try { return JSON.parse(fm.readString(sti(navn))); } catch { return null; }
-}
-function gem(navn, indhold) {
-  try { fm.writeString(sti(navn), JSON.stringify(indhold)); } catch { /* så hentes det igen næste gang */ }
-}
-
-async function kald(datasaet, fra, til, mere = "") {
-  const t = (ms) => new Date(ms).toISOString().slice(0, 16);
-  const filter = encodeURIComponent(JSON.stringify({ PriceArea: [omraade] }));
-  const r = new Request(`${BASE}/${datasaet}?start=${t(fra)}${til ? `&end=${t(til)}` : ""}&timezone=UTC&filter=${filter}${mere || "&limit=10000"}`);
-  r.timeoutInterval = 12;
-  const tekst = await r.loadString();
-  if (r.response.statusCode === 429) {
-    const s = Number((/try again in\s+(\d+)/i.exec(tekst) || [])[1]) || 60;
-    gem("pause", { til: Date.now() + Math.min(s, 3600) * 1000 });
-  }
-  if (r.response.statusCode !== 200) throw new Error(`${datasaet}: ${r.response.statusCode}`);
-  return JSON.parse(tekst).records || [];
-}
 const HENT = {
   priser: () => kald("DayAheadPrices", midnat(0), midnat(2), "&columns=TimeUTC,DayAheadPriceDKK&limit=10000"),
   co2: () => kald("CO2Emis", midnat(0), midnat(2), "&columns=Minutes5UTC,CO2Emission&limit=10000"),
@@ -90,6 +22,7 @@ const HENT = {
   // Kan være flere timer forsinket, så der ledes efter den nyeste.
   mix: () => kald("GenerationProdTypeExchange", nu - 24 * TIME, null, "&sort=TimeUTC%20DESC&limit=1"),
 };
+
 
 /** Nye tal, når de gemte er for gamle. Svarer Energinet ikke, bruges de gemte. */
 async function hent(navn) {
@@ -185,38 +118,6 @@ function farver(vaerdier) {
   return (x) => (v.length < 3 || lav === hoej ? FARVE.gul : x <= lav ? FARVE.groen : x >= hoej ? FARVE.roed : FARVE.gul);
 }
 
-// --- Tegning ---
-
-const TEKST = Color.dynamic(new Color("#141414"), new Color("#f2f2f2"));
-const DAEMPET = Color.dynamic(new Color("#5e5e5e"), new Color("#a0a0a0"));
-const BUND = Color.dynamic(new Color("#ffffff"), new Color("#1c1c1e"));
-const KANT = 14;
-
-/** Pladsen inden for kanten. Målene er de mindste for hver skærm, så intet bliver skåret af. */
-function plads() {
-  const s = Device.screenSize();
-  const [b, h] = [Math.min(s.width, s.height), Math.max(s.width, s.height)];
-  const [lille, bred] = Device.isPad() ? [141, 305] : b < 375 ? [141, 292] : b < 390 ? (h < 800 ? [148, 321] : [155, 329]) : b < 414 ? [158, 338] : h < 800 ? [157, 348] : [169, 360];
-  return { b: (familie === "small" ? lille : bred) - 2 * KANT, h: (familie === "large" ? bred : lille) - 2 * KANT };
-}
-function skriv(sted, tekst, stoerrelse, { fed = false, farve = DAEMPET } = {}) {
-  const t = sted.addText(tekst);
-  t.font = fed ? Font.boldSystemFont(stoerrelse) : Font.systemFont(stoerrelse);
-  t.textColor = farve;
-  t.lineLimit = 1;
-  t.minimumScaleFactor = 0.6;
-  return t;
-}
-const TITEL = { elpris: da ? "Elpris" : "Power price", co2: "CO₂", mix: da ? "Elnettet" : "The grid" }[MODUL];
-
-/** Titel til venstre og en kort oplysning til højre. */
-function hoved(w, hoejre) {
-  const r = w.addStack();
-  r.centerAlignContent();
-  skriv(r, TITEL.toUpperCase(), 12, { fed: true, farve: TEKST });
-  r.addSpacer();
-  if (hoejre) skriv(r, hoejre, 11);
-}
 /** Er tallene over 2 timer gamle, skrives det i stedet for den sædvanlige oplysning. */
 const gammel = (d) => (d.hentet && nu - d.hentet > 2 * TIME ? (da ? `Fra kl. ${klokken(d.hentet)}` : `From ${klokken(d.hentet)}`) : null);
 
@@ -266,12 +167,6 @@ function soejler(dage, felt, b, h) {
   });
   return ctx.getImage();
 }
-function billede(sted, img, b, h) {
-  const i = sted.addImage(img);
-  i.imageSize = new Size(b, h);
-  return i;
-}
-
 function tegnTimer(w, d, felt) {
   const { b, h } = plads();
   const dage = [dagens(d, felt, 0), dagens(d, felt, 1)].filter((x) => x.length);
@@ -391,15 +286,7 @@ function tegnMix(w, d) {
   w.addSpacer();
 }
 
-function ingen(w) {
-  if (!familie.startsWith("accessory")) {
-    skriv(w, TITEL.toUpperCase(), 12, { fed: true, farve: TEKST });
-    w.addSpacer();
-  }
-  const t = skriv(w, da ? "Ingen tal fra Energinet lige nu. Widgetten prøver igen." : "No figures from Energinet right now. The widget will try again.", 12);
-  t.lineLimit = 4;
-  w.addSpacer();
-}
+const ingen = (w) => besked(w, da ? "Ingen tal fra Energinet lige nu. Widgetten prøver igen." : "No figures from Energinet right now. The widget will try again.");
 
 /** Låseskærmen: kun tekst, for telefonen fjerner selv farverne. */
 function tegnLaas(w, d) {

@@ -139,16 +139,25 @@ def abonner_bil(
     _foelg(hass, connection, msg, SIGNAL_BIL, lambda: data_for_bil(hass, msg.get("bil")))
 
 
+@callback
+def data_for_husstand(hass: HomeAssistant) -> dict[str, Any]:
+    """Husstandens måneder."""
+    return _find(hass, lambda biler: biler.husstand(), "ingen_maaler")
+
+
+@callback
+def data_for_oekonomi(hass: HomeAssistant, navn: str | None) -> dict[str, Any]:
+    """Økonomien for bilen med det navn, eller for den første, der er udfyldt."""
+    return _find(hass, lambda biler: _med_navn(navn, biler.oekonomier()), "ingen_oekonomi")
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/abonner_husstand"})
 @callback
 def abonner_husstand(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Send husstandens forbrug nu og ved hver ændring."""
-    _foelg(
-        hass, connection, msg, SIGNAL_BIL,
-        lambda: _find(hass, lambda biler: biler.husstand(), "ingen_maaler"),
-    )  # fmt: skip
+    _foelg(hass, connection, msg, SIGNAL_BIL, lambda: data_for_husstand(hass))
 
 
 @websocket_api.websocket_command(
@@ -159,10 +168,7 @@ def abonner_oekonomi(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Send bilens økonomi nu og ved hver ændring."""
-    _foelg(
-        hass, connection, msg, SIGNAL_DATA,
-        lambda: _find(hass, lambda biler: _med_navn(msg.get("bil"), biler.oekonomier()), "ingen_oekonomi"),
-    )  # fmt: skip
+    _foelg(hass, connection, msg, SIGNAL_DATA, lambda: data_for_oekonomi(hass, msg.get("bil")))
 
 
 @callback

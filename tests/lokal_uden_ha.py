@@ -132,11 +132,12 @@ class Lokal(unittest.TestCase):
             except urllib.error.HTTPError as fejl:
                 return fejl.code
 
-        for sti in (*start.FILER, "/api/status", "/api/kort?slags=abonner"):
+        for sti in (*start.FILER, "/api/status", "/api/kort?slags=abonner", "/api/energimoduler/bil", "/api/energimoduler/husstand", "/api/energimoduler/oekonomi"):
             self.assertEqual(kald(sti), 200, sti)
         self.assertEqual(kald("/start.py"), 404)
         self.assertEqual(kald("/../lokal/start.py"), 404)
         self.assertEqual(kald("/api/kort?slags=ukendt"), 404)
+        self.assertEqual(kald("/api/energimoduler/ukendt"), 404)
         self.assertEqual(kald("/api/status", Host="ond.example"), 403)
         self.assertEqual(kald("/api/maaling", b'{"maaler":"hus","kwh":1}', Content_Type="text/plain"), 415)
         self.assertEqual(kald("/api/maaling", b"{", Content_Type="application/json"), 400)
