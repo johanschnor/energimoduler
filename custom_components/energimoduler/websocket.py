@@ -11,16 +11,22 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later
+from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 
 from .const import CONF_OMRAADE, DOMAIN, OMRAADER, SIGNAL_BIL, SIGNAL_DATA
-from .coordinator import LAGER, Lager
-from .land import LAND, Land
+from .coordinator import LAGER
+from .hentning import Lager
+from .land import Land
+from .net import http
+
+LAND: HassKey[Land] = HassKey(f"{DOMAIN}_land")
 
 
 @callback
 def registrer(hass: HomeAssistant) -> None:
     """Tilføj kommandoerne."""
-    hass.data[LAND] = Land(hass, hass.data.setdefault(LAGER, Lager()))
+    hass.data[LAND] = Land(http(hass), hass.data.setdefault(LAGER, Lager()), dt_util.utcnow)
     for kommando in (
         abonner,
         abonner_bil,

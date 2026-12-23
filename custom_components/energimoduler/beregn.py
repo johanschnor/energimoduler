@@ -8,10 +8,12 @@ kan vises.
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+# datetime.UTC findes først i Python 3.11. Udgaven uden Home Assistant skal også køre på 3.9.
+UTC = timezone.utc
 FORMAT = 1
 DANSK_TID = ZoneInfo("Europe/Copenhagen")
 MOMS = 1.25

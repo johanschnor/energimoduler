@@ -1,18 +1,24 @@
-"""Henter fra Energinets Energi Data Service. Ingen nøgle er nødvendig."""
+"""Henter fra Energinets Energi Data Service. Ingen nøgle er nødvendig.
+
+Ingen Home Assistant her: den, der bruger filen, giver en funktion med, som
+kan hente en adresse (net.py i Home Assistant, lokal/start.py uden).
+"""
 
 from __future__ import annotations
 
 import json
 import re
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
-from typing import Any
-
-from aiohttp import ClientError, ClientSession, ClientTimeout
+from typing import Any, Optional
+from urllib.parse import urlencode
 
 from .beregn import byg_snit, dansk_midnat
 
 BASE = "https://api.energidataservice.dk/dataset"
 STANDARD_PAUSE = 60
+# Adresse ind; status, Retry-After og svarets tekst ud. Rejser EnerginetFejl uden forbindelse.
+Http = Callable[[str], Awaitable["tuple[int, Optional[str], str]"]]
 
 
 class EnerginetFejl(Exception):
@@ -36,7 +42,7 @@ def pause_fra_svar(retry_after: str | None, tekst: str) -> int:
 
 
 async def hent_raekker(
-    session: ClientSession,
+    http: Http,
     datasaet: str,
     fra: datetime,
     til: datetime | None = None,
@@ -50,33 +56,29 @@ async def hent_raekker(
         params["end"] = _tid(til)
     if filter_:
         params["filter"] = json.dumps(filter_)
+    status, vent, tekst = await http(f"{BASE}/{datasaet}?{urlencode(params)}")
+    if status == 429:
+        raise EnerginetPause(pause_fra_svar(vent, tekst))
+    if status != 200:
+        raise EnerginetFejl(f"{datasaet} svarede {status}")
     try:
-        async with session.get(
-            f"{BASE}/{datasaet}", params=params, timeout=ClientTimeout(total=30)
-        ) as svar:
-            if svar.status == 429:
-                raise EnerginetPause(
-                    pause_fra_svar(svar.headers.get("Retry-After"), await svar.text())
-                )
-            if svar.status != 200:
-                raise EnerginetFejl(f"{datasaet} svarede {svar.status}")
-            return (await svar.json()).get("records") or []
-    except (ClientError, TimeoutError, ValueError) as fejl:
+        return json.loads(tekst).get("records") or []
+    except (ValueError, AttributeError) as fejl:
         raise EnerginetFejl(f"{datasaet}: {fejl!r}") from fejl
 
 
 class Energinet:
     """Ét prisområde."""
 
-    def __init__(self, session: ClientSession, omraade: str) -> None:
-        self._session = session
-        self._omraade = omraade
+    def __init__(self, http: Http, omraade: str) -> None:
+        self._http = http
+        self.omraade = omraade
 
     async def _hent(
         self, datasaet: str, fra: datetime, til: datetime | None = None, **mere: str
     ) -> list[dict]:
         return await hent_raekker(
-            self._session, datasaet, fra, til, filter_={"PriceArea": [self._omraade]}, **mere
+            self._http, datasaet, fra, til, filter_={"PriceArea": [self.omraade]}, **mere
         )
 
     async def _priser(self, fra: datetime, til: datetime) -> list[dict]:

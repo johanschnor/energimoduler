@@ -1,6 +1,6 @@
 # Energimoduler
 
-Små moduler til Home Assistant og iPhone, der viser elprisen, CO₂ og hvor strømmen kommer fra i Danmark, og hvad din elbil og dit hjem bruger. Tallene om elnettet hentes direkte fra Energinet, og tallene om bil og hjem kommer fra dine egne sensorer. Du skal ikke bruge en konto eller en nøgle, og intet sendes til andre.
+Små moduler til Home Assistant, iPhone og din egen browser, der viser elprisen, CO₂ og hvor strømmen kommer fra i Danmark, og hvad din elbil og dit hjem bruger. Tallene om elnettet hentes direkte fra Energinet, og tallene om bil og hjem kommer fra dine egne sensorer. Du skal ikke bruge en konto eller en nøgle, og intet sendes til andre.
 
 [English below](#english)
 
@@ -113,6 +113,33 @@ Elpris, CO₂ og Elnettet findes også som widgets til hjemmeskærmen og låsesk
 
 Bor du øst for Storebælt, så skriv `DK2` under **Parameter**. Moms og et fast tillæg pr. kWh vælges øverst i scriptet. Et tryk på widgetten viser farverne, de bedste timer og kilden. iOS bestemmer selv, hvornår widgetten opdateres, typisk hvert kvarter eller sjældnere.
 
+## Uden Home Assistant
+
+![Modulerne i en browser, med opdigtede tal for bil og hus](docs/billeder/lokal.png)
+
+Et lille program viser de samme kort i browseren på din egen computer eller en Raspberry Pi. Det kræver kun [Python](https://www.python.org/downloads/) 3.9 eller nyere.
+
+1. Hent og pak [ZIP-filen](https://github.com/johanschnor/energimoduler/archive/refs/heads/main.zip) ud.
+2. Åbn en terminal i mappen, og kør `python3 lokal/start.py`. På Windows: `py -m pip install tzdata` den første gang, og derefter `py lokal/start.py`.
+3. Siden åbner på `http://localhost:8787`. Vælg område, kommune og bilens tal under **Indstillinger**.
+
+Lige efter starten kan nogle kort mangle tal i et minut, fordi Energinet begrænser, hvor hurtigt man må hente.
+
+- **På telefonen eller en skærm i hjemmet:** kør `python3 lokal/start.py --netvaerk`, og åbn den adresse, der bliver skrevet. Der er ingen adgangskode, så alle på dit netværk kan se og rette tallene. Åbn ikke porten ud mod internettet.
+- **Start sammen med en Raspberry Pi:** kør `crontab -e`, og tilføj `@reboot python3 /sti/til/energimoduler-main/lokal/start.py --netvaerk --uden-browser`.
+- **Dine tal** gemmes i mappen `.energimoduler` i din hjemmemappe. Slet den for at begynde forfra.
+
+### Elmåler og bil uden Home Assistant
+
+Elpris, CO₂, Elnettet, Bilens økonomi, kommunen og Danmark virker med det samme. Kortene om ladninger og husstanden kræver, at noget sender tællerens stand i kWh, for eksempel et script hvert femte minut:
+
+```
+curl -H "Content-Type: application/json" -d '{"maaler":"hus","kwh":20001.4}' http://localhost:8787/api/maaling
+curl -H "Content-Type: application/json" -d '{"maaler":"bil","kwh":4120.6,"lader":true,"hjemme":true}' http://localhost:8787/api/maaling
+```
+
+`lader` og `hjemme` er valgfrie. Har du ikke sådan et script, er Home Assistant den nemme vej.
+
 ## Om tallene
 
 - CO₂ er Energinets målinger for timer, der er begyndt, og Energinets prognose for resten.
@@ -124,13 +151,13 @@ Projektet er ikke lavet af eller for Energinet.
 
 ## Udvikling
 
-Tallene og visningen er adskilt af [et fast dataformat](docs/dataformat.md). Kør testene med `python -m pytest` og `node --test tests/*.test.mjs`. Widgetterne rettes i `iphone/kilde.js`, og `node scripts/iphone.mjs` laver de tre scripts.
+Tallene og visningen er adskilt af [et fast dataformat](docs/dataformat.md). Kør testene med `python -m pytest` og `node --test tests/*.test.mjs`. Widgetterne rettes i `iphone/kilde.js`, og `node scripts/iphone.mjs` laver de tre scripts. Udgaven uden Home Assistant ligger i `lokal` og testes med `python3 tests/lokal_uden_ha.py`.
 
 ---
 
 ## English
 
-Small modules for Home Assistant and iPhone showing the Danish power price, CO₂ and where the power comes from, and what your electric car and home use. The grid figures come straight from Energinet. No account or key is needed, and nothing is sent to anyone else.
+Small modules for Home Assistant, iPhone and your own browser showing the Danish power price, CO₂ and where the power comes from, and what your electric car and home use. The grid figures come straight from Energinet. No account or key is needed, and nothing is sent to anyone else.
 
 Requires Home Assistant 2026.1 or later.
 
@@ -154,5 +181,12 @@ In the same place you can choose **Add car costs** (your own figures; empty fiel
 ### Widgets on iPhone and iPad
 
 The three grid modules also work as widgets with the free app [Scriptable](https://scriptable.app), without Home Assistant. Copy one of the scripts in [`iphone`](iphone) (not `kilde.js`), paste it into a new script in Scriptable, add a Scriptable widget to your Home Screen and choose the script under **Edit Widget**. Write `DK2` under **Parameter** if you live east of the Great Belt.
+
+### Without Home Assistant
+
+A small program shows the same cards in the browser on your own computer or a Raspberry Pi. It only needs [Python](https://www.python.org/downloads/) 3.9 or later. Download and unpack the [ZIP file](https://github.com/johanschnor/energimoduler/archive/refs/heads/main.zip), open a terminal in the folder and run `python3 lokal/start.py`. On Windows, run `py -m pip install tzdata` the first time and then `py lokal/start.py`. The page opens at `http://localhost:8787`.
+
+Add `--netvaerk` to open the page from phones and screens on your own network. There is no password, so anyone on the network can see and change the figures. Do not open the port to the internet. Your figures are stored in the folder `.energimoduler` in your home folder. The cards about charges and your home need a script that sends the meter reading; the commands are in the Danish section above and under **Settings** on the page.
+
 
 Source: [Energinet, Energi Data Service](https://www.energidataservice.dk), CC BY 4.0. This project is not affiliated with Energinet. Code: MIT.

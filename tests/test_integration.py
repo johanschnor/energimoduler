@@ -12,6 +12,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 
 from custom_components.energimoduler.const import DOMAIN, VERSION
 from custom_components.energimoduler.energinet import BASE, Energinet, EnerginetFejl, EnerginetPause, pause_fra_svar
+from custom_components.energimoduler.net import http
 
 from .conftest import NU
 
@@ -165,12 +166,11 @@ async def test_fjernes_helt(hass, entry):
 
 
 async def test_kald_til_energinet(hass, aioclient_mock):
-    from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
     aioclient_mock.get(re.compile(f"{BASE}/DayAheadPrices.*"), json={"records": [{"a": 1}]})
     aioclient_mock.get(re.compile(f"{BASE}/CO2Emis.*"), status=429, text="Rate limit is exceeded. Try again in 42 seconds")
     aioclient_mock.get(re.compile(f"{BASE}/GenerationProdTypeExchange.*"), status=500)
-    e = Energinet(async_get_clientsession(hass), "DK2")
+    e = Energinet(http(hass), "DK2")
     assert await e.hent("priser", NU) == [{"a": 1}]
     url = str(aioclient_mock.mock_calls[0][1])
     assert "start=2026-12-21T23:00" in url and "end=2026-12-23T23:00" in url and "timezone=UTC" in url and "DK2" in url

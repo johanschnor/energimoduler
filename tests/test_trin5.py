@@ -11,6 +11,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from custom_components.energimoduler import land
 from custom_components.energimoduler.const import DOMAIN, HUSSTAND, OEKONOMI
 from custom_components.energimoduler.energinet import EnerginetFejl, EnerginetPause
+from custom_components.energimoduler.websocket import LAND
 
 from .test_bil import KWH, entry  # noqa: F401
 from .test_husstand import _timer
@@ -118,7 +119,7 @@ async def test_kommunen_hentes_en_gang_og_deles(hass, entry, freezer, hass_ws_cl
     # Det gamle vises, hvis Energinet ikke svarer næste gang.
     freezer.tick(timedelta(hours=7))
     raekker["fejl"] = EnerginetFejl("nede")
-    assert (await hass.data[land.LAND].kommune("751"))[0]["andel"] == 25
+    assert (await hass.data[LAND].kommune("751"))[0]["andel"] == 25
     await ws.send_json_auto_id({"type": f"{DOMAIN}/abonner_kommune", "kommune": "../x"})
     for _ in range(5):
         if (s := await ws.receive_json())["type"] == "result":

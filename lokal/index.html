@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Energimoduler</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--primary-text-color:#141414;--secondary-text-color:#5e5e5e;--disabled-text-color:#bdbdbd;--divider-color:#e0e0e0;--card-background-color:#fff;--bund:#f4f4f5}
+@media (prefers-color-scheme:dark){:root{--primary-text-color:#e1e1e1;--secondary-text-color:#9b9b9b;--disabled-text-color:#6f6f6f;--divider-color:#3a3a3a;--card-background-color:#1c1c1c;--bund:#111}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bund);color:var(--primary-text-color);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:76rem;margin:0 auto;padding:1.5rem 1rem 3rem}
+.top{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1rem}
+h1{font-size:1.125rem;margin:0;text-transform:uppercase;letter-spacing:.04em}
+h2{font-size:1rem;margin:2rem 0 .5rem}
+h2:first-child{margin-top:0}
+h3{font-size:.9375rem;margin:1.25rem 0 .25rem}
+p{margin:.35rem 0;color:var(--secondary-text-color);font-size:.9375rem}
+button,input,select{font:inherit;color:inherit}
+.knap{padding:.4rem .9rem;border:1px solid var(--primary-text-color);background:none;font-size:.875rem;font-weight:700;cursor:pointer}
+.knap.fyldt{background:var(--primary-text-color);color:var(--card-background-color)}
+:focus-visible{outline:2px solid #16a34a;outline-offset:2px}
+#kort{columns:22rem;column-gap:1rem}
+#kort>*{display:block;break-inside:avoid;margin-bottom:1rem}
+ha-card{display:block;background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:12px}
+#besked{margin:0 0 1rem;padding:.6rem .9rem;border:1px solid #b45309;color:var(--primary-text-color)}
+form{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:12px;padding:1.25rem;margin-bottom:1.25rem;max-width:46rem}
+.felter{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:.9rem 1.25rem;margin:.75rem 0}
+label{display:block;font-size:.875rem}
+label small{display:block;color:var(--secondary-text-color);line-height:1.35;margin-top:.2rem}
+label input:not([type=checkbox]),select{display:block;width:100%;margin-top:.2rem;padding:.45rem .55rem;border:1px solid var(--divider-color);background:var(--bund)}
+.kryds{display:flex;gap:.5rem;align-items:baseline}
+.kryds small{margin:0}
+pre{background:var(--bund);border:1px solid var(--divider-color);padding:.75rem;overflow-x:auto;font-size:.8125rem;margin:.5rem 0}
+.bund{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;margin-top:1.5rem;padding-top:1rem;border-top:1px solid var(--divider-color)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><h1>Energimoduler</h1><button type="button" class="knap" id="aabn" aria-expanded="false" aria-controls="form"></button></div>
+<p id="besked" role="status" hidden></p>
+<form id="form" hidden novalidate></form>
+<div id="kort"></div>
+</main>
+<noscript>Siden kræver JavaScript. / This page needs JavaScript.</noscript>
+<script type="module" src="lokal.js"></script>
+</body>
+</html>

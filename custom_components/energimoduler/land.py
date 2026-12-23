@@ -1,27 +1,26 @@
-"""Kommunens og Danmarks elforbrug. Energinet opgør tallene med 9-15 dages forsinkelse."""
+"""Kommunens og Danmarks elforbrug. Ingen Home Assistant her.
+
+Energinet opgør tallene med 9-15 dages forsinkelse.
+"""
 
 from __future__ import annotations
 
 import asyncio
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any
 
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.util import dt as dt_util
-from homeassistant.util.hass_dict import HassKey
-
 from .beregn import DANSK_TID, laes_utc
-from .const import DOMAIN, KILDE
-from .energinet import EnerginetFejl, EnerginetPause, hent_raekker
+from .const import KILDE
+from .energinet import EnerginetFejl, EnerginetPause, Http, hent_raekker
+from .hentning import PAUSE_LUFT, Lager
 
 FORMAT = 1
 # Energinet opdaterer én gang i døgnet.
 FRISK = timedelta(hours=6)
 MANGLER = {"fejl": "ingen_data"}
-type Hent = Callable[[datetime], Any]
+Hent = Callable[[datetime], Any]
 
 
 def hele_dage(raekker: list[dict], antal: int) -> dict[str, list[dict]]:
@@ -99,8 +98,9 @@ def byg_danmark(forbrug: list[dict], boliger: list[dict]) -> dict[str, Any]:
 class Land:
     """Henter, når et kort beder om det, og husker svaret, så flere kort deles om det."""
 
-    def __init__(self, hass: HomeAssistant, lager: Any) -> None:
-        self._session = async_get_clientsession(hass)
+    def __init__(self, http: Http, lager: Lager, ur: Callable[[], datetime]) -> None:
+        self._http = http
+        self._ur = ur
         self._lager = lager
         self._laas = asyncio.Lock()
         self._gemt: dict[str, tuple[datetime, dict[str, Any]]] = {}
@@ -110,7 +110,7 @@ class Land:
 
         async def hent(nu: datetime) -> dict[str, Any]:
             r = await hent_raekker(
-                self._session,
+                self._http,
                 "ReCoverageMunicipality",
                 nu - timedelta(days=50),
                 filter_={"MunicipalityNo": [kommune]},
@@ -127,11 +127,11 @@ class Land:
             # Kun de nyeste rækker: 5 regioner x 3 og 5 boligtyper x 2 pr. time i lidt over en uge.
             fra, nyeste = nu - timedelta(days=35), {"sort": "TimeUTC DESC"}
             forbrug = await hent_raekker(
-                self._session, "ConsumptionConsumerCategoryHour", fra,
+                self._http, "ConsumptionConsumerCategoryHour", fra,
                 columns="TimeUTC,RegionName,ConsumerCategory3,ConsumptionkWh", limit=str(18 * 24 * 9), **nyeste,
             )
             boliger = await hent_raekker(
-                self._session, "PrivateConsumptionHeatingNationalHour", fra,
+                self._http, "PrivateConsumptionHeatingNationalHour", fra,
                 columns="TimeUTC,HousingCategory,HeatingCategory,ConsumptionkWh", limit=str(10 * 24 * 12), **nyeste,
             )
             return byg_danmark(forbrug, boliger)
@@ -140,7 +140,7 @@ class Land:
 
     async def _hent(self, navn: str, hent: Hent) -> tuple[dict[str, Any], int]:
         async with self._laas:
-            nu = dt_util.utcnow()
+            nu = self._ur()
             gemt = self._gemt.get(navn)
             if gemt and nu - gemt[0] < FRISK:
                 return gemt[1], int((gemt[0] + FRISK - nu).total_seconds()) + 60
@@ -153,12 +153,9 @@ class Land:
                         self._gemt[navn] = (nu, data)
                         return data, int(FRISK.total_seconds()) + 60
                 except EnerginetPause as err:
-                    self._lager.pause_til = pause = nu + timedelta(seconds=err.sekunder + 5)
+                    self._lager.pause_til = pause = nu + timedelta(seconds=err.sekunder) + PAUSE_LUFT
                 except (EnerginetFejl, KeyError, TypeError, ValueError):
                     pass  # det gamle vises, og der prøves igen om lidt
             if pause and pause > nu:
                 vent = int((pause - nu).total_seconds()) + 5
             return (gemt[1] if gemt else MANGLER), vent
-
-
-LAND: HassKey[Land] = HassKey(f"{DOMAIN}_land")
