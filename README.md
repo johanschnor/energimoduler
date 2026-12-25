@@ -148,6 +148,8 @@ Lige efter starten kan nogle kort mangle tal i et minut, fordi Energinet begræn
 
 ![Flådens side med opdigtede biler](docs/billeder/flaade.png)
 
+Vil du kun have flåden, så hent [den lille ZIP](https://johanschnor.github.io/energimoduler/energimoduler-flaade.zip), pak den ud, og dobbeltklik på `Start-Mac.command` eller `Start-Windows.bat`. Python skal være installeret.
+
 Tryk på **Flåde** på siden, og vælg en CSV-fil fra tankkortet, ladeoperatøren eller kørebogen. Du får kWh, liter, km og CO₂ pr. bil for hvert år og hver måned, udviklingen over 12 måneder, scope 1, 2 og 3, og hvor meget af strømmen der var grøn, da bilerne ladede.
 
 - **Tankninger** skal have dato, nummerplade, brændstof og liter. **Ladninger** skal have dato, nummerplade og kWh, og gerne sluttid og adresse. **Kørsel** skal have dato, nummerplade og km eller km-stand. Km-stand kan også stå i de andre filer. Rækkefølgen er ligegyldig, og hedder kolonnerne noget andet, vælger du dem selv på siden.
@@ -181,7 +183,7 @@ Projektet er ikke lavet af eller for Energinet.
 
 ## Udvikling
 
-Tallene og visningen er adskilt af [et fast dataformat](docs/dataformat.md). Kør testene med `python -m pytest` og `node --test tests/*.test.mjs`. Widgetterne rettes i `iphone/kilde`, og `node scripts/iphone.mjs` laver de færdige scripts. Udgaven uden Home Assistant ligger i `lokal` og testes med `python3 tests/lokal_uden_ha.py` og `python3 tests/lokal_flaade.py`.
+Tallene og visningen er adskilt af [et fast dataformat](docs/dataformat.md). Kør testene med `python -m pytest` og `node --test tests/*.test.mjs`. Widgetterne rettes i `iphone/kilde`, og `node scripts/iphone.mjs` laver de færdige scripts. Udgaven uden Home Assistant ligger i `lokal` og testes med `python3 tests/lokal_uden_ha.py` og `python3 tests/lokal_flaade.py`. `python3 scripts/flaade_zip.py ud.zip` pakker den lille udgave kun til flåden, og `python3 tests/flaade_zip.py` prøver den.
 
 ---
 
@@ -221,6 +223,6 @@ A small program shows the same cards in the browser on your own computer or a Ra
 
 Add `--netvaerk` to open the page from phones and screens on your own network. There is no password, so anyone on the network can see and change the figures. Do not open the port to the internet. Your figures are stored in the folder `.energimoduler` in your home folder. The cards about charges and your home need a script that sends the meter reading; the commands are in the Danish section above and under **Settings** on the page.
 
-**Fleet:** click **Fleet** on the page and choose a CSV file with refuelling (date, number plate, fuel, litres) or charging (date, number plate, kWh, preferably end time and address) or driving (date, number plate, km or odometer). You get kWh, litres, km and CO₂ per car for each year and month, a 12-month trend, scope 1, 2 and 3, and how much of the power was green when the cars charged. Set company or employee-owned under **Owner and km**. **Report** makes a yearly or monthly climate account to print, save as PDF or download as CSV. Charging uses the grid's CO₂ in the hours the car charged. **Home Assistant** on the same page fetches charges every half hour from cars set up in Energimoduler 0.6.0 or later. Enter the address and a long-lived access token, preferably from a user without administrator rights, and give each car a number plate. A charge also found in a CSV file is counted once, from the file. The page can only be opened on the computer running the program, and the data and the token stay there, unencrypted, in `.energimoduler/flaade.db`.
+**Fleet:** for the fleet only, download [the small ZIP](https://johanschnor.github.io/energimoduler/energimoduler-flaade.zip), unpack it and double-click `Start-Mac.command` or `Start-Windows.bat` (Python must be installed). Otherwise click **Fleet** on the page and choose a CSV file with refuelling (date, number plate, fuel, litres) or charging (date, number plate, kWh, preferably end time and address) or driving (date, number plate, km or odometer). You get kWh, litres, km and CO₂ per car for each year and month, a 12-month trend, scope 1, 2 and 3, and how much of the power was green when the cars charged. Set company or employee-owned under **Owner and km**. **Report** makes a yearly or monthly climate account to print, save as PDF or download as CSV. Charging uses the grid's CO₂ in the hours the car charged. **Home Assistant** on the same page fetches charges every half hour from cars set up in Energimoduler 0.6.0 or later. Enter the address and a long-lived access token, preferably from a user without administrator rights, and give each car a number plate. A charge also found in a CSV file is counted once, from the file. The page can only be opened on the computer running the program, and the data and the token stay there, unencrypted, in `.energimoduler/flaade.db`.
 
 Source: [Energinet, Energi Data Service](https://www.energidataservice.dk), CC BY 4.0. This project is not affiliated with Energinet. Code: MIT.

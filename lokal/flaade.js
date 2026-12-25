@@ -307,7 +307,8 @@ async function hent() {
 
 async function start() {
   try {
-    const { valg } = await kald("api/status");
+    const { valg, kunFlaade } = await kald("api/status");
+    $("tilbage").hidden = kunFlaade;
     sprog = valg.sprog || (navigator.language?.startsWith("da") ? "da" : "en");
   } catch { /* hent() viser fejlen */ }
   document.documentElement.lang = sprog;

@@ -403,6 +403,11 @@ FILER = {
     "/tekster/da.json": (KODE / "translations" / "da.json", "application/json"),
     "/tekster/en.json": (KODE / "translations" / "en.json", "application/json"),
 }
+# Den lille ZIP kun til flåden (scripts/flaade_zip.py) har ikke kortenes filer med.
+KUN_FLAADE = not (HER / "index.html").exists()
+if KUN_FLAADE:
+    FILER = {sti: v for sti, v in FILER.items() if v[0].exists()}
+    FILER["/"] = FILER["/flaade"]
 STOERST = 64_000
 STOERSTE_FIL = 12_000_000
 
@@ -463,7 +468,7 @@ def lav_server(program: Program, adresse: str, port: int) -> ThreadingHTTPServer
                 except FlaadeFejl as fejl:
                     return self._json(fejl.d, 400)
             if sti.path == "/api/status":
-                return self._json(program.status())
+                return self._json({**program.status(), "kunFlaade": KUN_FLAADE})
             # Widgets på telefonen bruger samme adresse som i Home Assistant.
             if sti.path.removeprefix("/api/energimoduler/") in ("bil", "husstand", "oekonomi"):
                 return self._json(program.kort("abonner_" + sti.path.rsplit("/", 1)[1]))
@@ -520,6 +525,16 @@ def _netadresse() -> str:
             return socket.gethostname()
 
 
+def _koerer(adresse: str) -> bool:
+    """Om programmet allerede kører der."""
+    try:
+        # Uden om en eventuel proxy: det er denne computer.
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"{adresse}/api/status", timeout=3) as svar:
+            return svar.headers.get("Server", "").strip() == "energimoduler"
+    except (OSError, http_client.HTTPException):
+        return False
+
+
 def main() -> None:
     """Start, og bliv ved, til der trykkes Ctrl+C."""
     p = argparse.ArgumentParser(description="Energimoduler uden Home Assistant / without Home Assistant")
@@ -528,20 +543,29 @@ def main() -> None:
     p.add_argument("--mappe", type=Path, default=Path.home() / ".energimoduler", help="hvor indstillinger og log gemmes")
     p.add_argument("--uden-browser", action="store_true", help="åbn ikke siden af sig selv")
     a = p.parse_args()
+    if KUN_FLAADE and a.netvaerk:
+        sys.exit("Flåden kan kun åbnes på denne computer. / The fleet can only be opened on this computer.")
+    egen = f"http://localhost:{a.port}"
+    side = f"{egen}/flaade" if KUN_FLAADE else egen
+    if KUN_FLAADE and _koerer(egen):  # dobbeltklikket igen
+        print(f"Programmet kører allerede / Already running: {side}")
+        if not a.uden_browser:
+            webbrowser.open(side)
+        return
     program = Program(a.mappe)
     try:
         server = lav_server(program, "0.0.0.0" if a.netvaerk else "127.0.0.1", a.port)
     except OSError as fejl:
         sys.exit(f"Port {a.port} kan ikke bruges ({fejl.strerror}). Kører programmet allerede? Prøv ellers --port {a.port + 1}")
-    threading.Thread(target=program.koer, daemon=True).start()
+    if not KUN_FLAADE:
+        threading.Thread(target=program.koer, daemon=True).start()
     threading.Thread(target=program.flaade.koer, args=(asyncio.run,), daemon=True).start()
-    egen = f"http://localhost:{a.port}"
-    print(f"Energimoduler {VERSION}: {egen}")
+    print(f"Energimoduler {VERSION}: {side}")
     if a.netvaerk:
         print(f"På dit netværk: http://{_netadresse()}:{a.port}. Alle på netværket kan se og rette tallene.")
     print("Stop med Ctrl+C.", flush=True)
     if not a.uden_browser:
-        webbrowser.open(egen)
+        webbrowser.open(side)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

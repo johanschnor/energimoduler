@@ -32,6 +32,7 @@ jobs:
         run: python -m pip install tzdata
       - run: python tests/lokal_uden_ha.py
       - run: python tests/lokal_flaade.py
+      - run: python tests/flaade_zip.py
   kort:
     runs-on: ubuntu-latest
     steps:
