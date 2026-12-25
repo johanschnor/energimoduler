@@ -38,7 +38,7 @@ class Zip(unittest.TestCase):
 
     def kommando(self) -> list:
         if os.name == "nt":
-            start = ["cmd", "/c", str(self.ud / "Start-Windows.bat")]
+            start = [str(self.ud / "Start-Windows.bat")]
         else:
             self.assertEqual(self.rettigheder[f"{flaade_zip.MAPPE}/Start-Mac.command"], 0o755)
             (self.ud / "Start-Mac.command").chmod(0o755)  # extractall tager dem ikke med
