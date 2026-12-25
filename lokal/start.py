@@ -364,6 +364,8 @@ FILER = {
     "/energimoduler.js": (KODE / "frontend" / "energimoduler.js", "text/javascript"),
     "/flaade": (HER / "flaade.html", "text/html"),
     "/flaade.js": (HER / "flaade.js", "text/javascript"),
+    "/flaade-rapport": (HER / "flaade-rapport.html", "text/html"),
+    "/flaade-rapport.js": (HER / "flaade-rapport.js", "text/javascript"),
     "/tekster/da.json": (KODE / "translations" / "da.json", "application/json"),
     "/tekster/en.json": (KODE / "translations" / "en.json", "application/json"),
 }
@@ -420,8 +422,12 @@ def lav_server(program: Program, adresse: str, port: int) -> ThreadingHTTPServer
             if sti.path in FILER:
                 fil, slags = FILER[sti.path]
                 return self._send(200, fil.read_bytes(), slags)
-            if sti.path == "/api/flaade":
-                return self._json(program.flaade.overblik(parse_qs(sti.query).get("periode", [""])[0]))
+            visning = {"/api/flaade": program.flaade.overblik, "/api/flaade/rapport": program.flaade.rapport, "/api/flaade/raekker": program.flaade.raekker}.get(sti.path)
+            if visning:
+                try:
+                    return self._json(visning(parse_qs(sti.query).get("periode", [""])[0]))
+                except FlaadeFejl as fejl:
+                    return self._json(fejl.d, 400)
             if sti.path == "/api/status":
                 return self._json(program.status())
             # Widgets på telefonen bruger samme adresse som i Home Assistant.

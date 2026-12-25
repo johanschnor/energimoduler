@@ -300,6 +300,30 @@ class Lager(unittest.TestCase):
         self.assertIsNone(self.hent())
         self.assertEqual(self.f.overblik()["groen"]["andel"], 0.4)
 
+    def test_rapport(self) -> None:
+        with self.assertRaises(flaade.FlaadeFejl):
+            self.f.rapport("2026")
+        self.f.importer({"tekst": TANK})
+        self.f.importer({"tekst": LAD + "2026-11-01 10:00;2026-11-01 11:00;EL22222;10;Vej 1, 2100 København\n"})
+        self.f.importer({"tekst": "Start;Slut;Bil;kWh;Land\n2026-12-02 10:00;2026-12-02 11:00;EL11111;5;SE\n"})
+        self.hent()
+        self.f.ret_bil({"plade": "EL22222", "ejer": "privat"})
+        self.f.ret_bil({"plade": "CD67890", "ejer": "privat"})
+        r = self.f.rapport("2026")
+        e = r["energi"]
+        self.assertEqual([round(e[k], 3) for k in ("iAlt", "elGroen", "elAnden", "elUkendt", "diesel", "benzin")], [round(25 + 48.2 * 9.964, 3), 8, 12, 5, round(48.2 * 9.964, 3), 0])
+        self.assertEqual((r["marked"]["aar"], round(r["marked"]["co2"], 4), r["el"]["privat"], r["slut"]), (2025, round(20 * 0.34807, 4), 10, False))
+        # Månederne og bilerne giver tilsammen det samme som scope.
+        for n in "123":
+            self.assertAlmostEqual(sum(m[n] for m in r["maaneder"]), r["scope"][n], 2)
+        self.assertAlmostEqual(sum(b["co2"] for b in r["biler"]), sum(r["scope"].values()), 2)
+        self.assertEqual((r["ialt"]["ukendt"], r["maaneder"][-1]["mangler"]), (1, 1))
+        self.assertTrue(self.f.rapport("2026-11")["slut"])
+        alle = self.f.raekker("2026")["raekker"]
+        self.assertEqual((len(alle), alle[1]["ejer"], len(self.f.raekker("2026-12")["raekker"])), (5, "privat", 2))
+        with self.assertRaises(flaade.FlaadeFejl):
+            self.f.raekker("%")
+
     def test_hul_paa_en_time(self) -> None:
         self.f.importer({"tekst": LAD})
         t = [{"Minutes5UTC": f"2026-12-01T{h}:00:00", "PriceArea": "DK2", "CO2Emission": v} for h, v in (("09", 100), ("11", 200))]
@@ -323,7 +347,7 @@ class Lager(unittest.TestCase):
             except urllib.error.HTTPError as f:
                 return f.code, f.read()
 
-        for sti in ("/flaade", "/flaade.js", "/api/flaade?periode=2026"):
+        for sti in ("/flaade", "/flaade.js", "/flaade-rapport", "/flaade-rapport.js", "/api/flaade?periode=2026", "/api/flaade/raekker?periode=2026"):
             self.assertEqual(kald(sti)[0], 200, sti)
         stor = TANK + "".join(f"03-01-2026;AB12345;diesel;{i},5;1;{'x' * 40}\n" for i in range(1, 1900))
         self.assertEqual(json.loads(kald("/api/flaade/importer", {"tekst": stor})[1])["nye"], 1901)
@@ -339,7 +363,7 @@ class Lager(unittest.TestCase):
             selv.client_address = ("192.168.1.20", 5)
 
         svar.setup = udefra
-        for sti, d in (("/flaade", None), ("/api/flaade", None), ("/api/flaade/proev", {"tekst": TANK}), ("/api/flaade/fjern", {"alt": True})):
+        for sti, d in (("/flaade", None), ("/flaade-rapport", None), ("/api/flaade", None), ("/api/flaade/rapport", None), ("/api/flaade/raekker?periode=2026", None), ("/api/flaade/proev", {"tekst": TANK}), ("/api/flaade/fjern", {"alt": True})):
             self.assertEqual(kald(sti, d)[0], 403, sti)
         self.assertEqual(kald("/api/status")[0], 200)
 

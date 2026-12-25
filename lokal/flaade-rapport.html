@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Rapport</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--primary-text-color:#141414;--secondary-text-color:#5e5e5e;--disabled-text-color:#bdbdbd;--divider-color:#e0e0e0;--card-background-color:#fff;--bund:#f4f4f5}
+@media (prefers-color-scheme:dark){:root{--primary-text-color:#e1e1e1;--secondary-text-color:#9b9b9b;--disabled-text-color:#6f6f6f;--divider-color:#3a3a3a;--card-background-color:#1c1c1c;--bund:#111}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bund);color:var(--primary-text-color);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:76rem;margin:0 auto;padding:1.5rem 1rem 3rem}
+.top{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1rem}
+h1{font-size:1.125rem;margin:0;text-transform:uppercase;letter-spacing:.04em}
+h2{font-size:1rem;margin:2rem 0 .5rem}
+h2:first-child{margin-top:0}
+h3{font-size:.9375rem;margin:1.25rem 0 .25rem}
+p{margin:.35rem 0;color:var(--secondary-text-color);font-size:.9375rem}
+button,input,select{font:inherit;color:inherit}
+.knap{padding:.4rem .9rem;border:1px solid var(--primary-text-color);background:none;font-size:.875rem;font-weight:700;cursor:pointer}
+a.knap{color:inherit;text-decoration:none}
+.knap.fyldt{background:var(--primary-text-color);color:var(--card-background-color)}
+:focus-visible{outline:2px solid #16a34a;outline-offset:2px}
+main{max-width:52rem}
+.linje{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
+.top input{padding:.4rem .55rem;border:1px solid var(--divider-color);background:var(--card-background-color);width:15rem;max-width:100%}
+article{background:var(--card-background-color);border:1px solid var(--divider-color);padding:2rem}
+article h1{font-size:1.5rem;text-transform:none;letter-spacing:0}
+.note{color:var(--secondary-text-color);font-size:.875rem;white-space:pre-line}
+.adv{border:1px solid #b45309;padding:.6rem .9rem;margin:1rem 0;color:var(--primary-text-color)}
+.rul{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.875rem;font-variant-numeric:tabular-nums}
+th{font-weight:400;color:var(--secondary-text-color);font-size:.8125rem;vertical-align:bottom}
+th,td{text-align:right;padding:.35rem .4rem;border-bottom:1px solid var(--divider-color)}
+td{white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:0;white-space:normal}
+th:last-child,td:last-child{padding-right:0}
+.fed td{font-weight:700}
+.ind td:first-child{padding-left:1rem}
+#fejl{color:#b91c1c}
+@media (max-width:34rem){article{padding:1rem}table{font-size:.75rem}th{font-size:.6875rem}th,td{padding:.35rem .15rem}}
+[hidden]{display:none!important}
+@page{size:A4;margin:16mm}
+@media print{
+:root{--primary-text-color:#000;--secondary-text-color:#444;--divider-color:#ccc;--card-background-color:#fff;--bund:#fff;color-scheme:light}
+.top{display:none}
+main{max-width:none;padding:0}
+article{border:0;padding:0}
+body{font-size:10pt}
+h2{break-after:avoid;margin:1rem 0 .25rem}
+table,.note{font-size:8.5pt}
+th{font-size:8pt}
+th,td{padding-top:.16rem;padding-bottom:.16rem}
+tr,.note,.adv{break-inside:avoid}
+thead{display:table-header-group}
+.rul{overflow:visible}
+}
+</style>
+</head>
+<body>
+<main>
+<div class="top linje"><a class="knap" id="tilbage" href="flaade"></a><span class="linje"><input id="navn" type="text" autocomplete="organization" maxlength="120"><button type="button" class="knap" id="csv1"></button><button type="button" class="knap" id="csv2"></button><button type="button" class="knap fyldt" id="print"></button></span></div>
+<p id="fejl" role="alert"></p>
+<article id="rapport" hidden></article>
+</main>
+<noscript>Siden kræver JavaScript. / This page needs JavaScript.</noscript>
+<script type="module" src="flaade-rapport.js"></script>
+</body>
+</html>

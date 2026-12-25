@@ -33,6 +33,11 @@ TANKNING, LADNING, KOERSEL = "tankning", "ladning", "koersel"
 # kg CO2e pr. liter. Energistyrelsens standardfaktorer for rapporteringsåret 2025
 # (2,398 og 2,658 kg CO2), tillagt metan og lattergas efter IPCC 2006, tabel 3.2.2.
 FAKTOR = {"diesel": 2.699, "benzin": 2.451}
+# kWh pr. liter efter samme kilde, til energiforbruget i klimaregnskabet (VSME B3).
+BRAENDVAERDI = {"diesel": 9.964, "benzin": 9.125}
+# g CO2e/kWh: Energinets generelle eldeklaration for strøm købt uden oprindelsesgarantier.
+# Et nyt år offentliggøres året efter. Indtil da bruges det seneste.
+MARKEDET = {2024: 450.0, 2025: 348.07}
 # Metan og lattergas regnet om til CO2 over 100 år (IPCC's 5. hovedrapport).
 GWP_CH4, GWP_N2O = 28, 265
 # g CO2e/kWh for metan og lattergas, til Energinet har opgjort timen.
@@ -557,6 +562,67 @@ class Flaade:
         tomt = {"periode": "", "maaneder": [], "biler": [], "ialt": {}, "filer": []}
         pause = self._lager.pause_til
         return {**(self._koer(byg, skriver=False) or tomt), "henter": self._henter, "pause": bool(pause and pause > self._ur()), "faktor": FAKTOR}
+
+    def rapport(self, periode: str) -> dict[str, Any]:
+        """Klimaregnskabet for et år eller en måned: energi, scope, måneder og biler."""
+        o = self.overblik(periode)
+        if not o["biler"]:
+            raise FlaadeFejl("ingen_raekker")
+        valgt, aar = o["periode"], int(o["periode"][:4])
+        privat = {b["plade"] for b in o["biler"] if b["ejer"] == "privat"}
+
+        def byg(db: sqlite3.Connection) -> dict[str, Any]:
+            liter = {"firma": {"diesel": 0.0, "benzin": 0.0}, "privat": {"diesel": 0.0, "benzin": 0.0}}
+            el = {"firma": 0.0, "privat": 0.0, "groen": 0.0, "kendt": 0.0, "dansk": 0.0}
+            maaneder: dict[str, dict[str, Any]] = {}
+            antal: dict[str, int] = defaultdict(int)
+            ve = {(r["omraade"], r["time"]): r["groen"] for r in db.execute("SELECT omraade, time, groen FROM elnet WHERE groen IS NOT NULL")}
+            for r in db.execute("SELECT * FROM raekker WHERE type IN ('el','diesel','benzin') AND substr(maaned, 1, ?)=?", (len(valgt), valgt)):
+                ejer = "privat" if r["plade"] in privat else "firma"
+                m = maaneder.setdefault(r["maaned"], {"maaned": r["maaned"], "kwh": 0.0, "liter": 0.0, "1": 0.0, "2": 0.0, "3": 0.0, "mangler": 0})
+                m["3" if ejer == "privat" else "2" if r["type"] == "el" else "1"] += r["co2"] or 0
+                m["mangler"] += r["co2"] is None
+                m["kwh" if r["type"] == "el" else "liter"] += r["maengde"]
+                antal["ladninger" if r["type"] == "el" else "tankninger"] += 1
+                if r["type"] != "el":
+                    liter[ejer][r["type"]] += r["maengde"]
+                    continue
+                antal["udenSlut"] += r["slut"] == r["start"]
+                el[ejer] += r["maengde"]
+                if ejer == "privat" or not r["omraade"]:
+                    continue
+                el["dansk"] += r["maengde"]
+                for t, kwh in fordel_timer(laes_utc(r["start"]), laes_utc(r["slut"]), r["maengde"]).items():
+                    if (andel := ve.get((r["omraade"], t))) is not None:
+                        el["groen"] += kwh * andel
+                        el["kendt"] += kwh
+            energi = {t: liter["firma"][t] * BRAENDVAERDI[t] for t in BRAENDVAERDI}
+            faktor_aar = max((a for a in MARKEDET if a <= aar), default=min(MARKEDET))
+            return {
+                "energi": {
+                    "iAlt": el["firma"] + sum(energi.values()), "elGroen": el["groen"], "elAnden": el["kendt"] - el["groen"],
+                    "elUkendt": max(el["firma"] - el["kendt"], 0), **energi,
+                },
+                "liter": liter, "el": {"firma": el["firma"], "privat": el["privat"], "dansk": el["dansk"]},
+                "marked": {"co2": el["dansk"] * MARKEDET[faktor_aar] / 1000, "faktor": MARKEDET[faktor_aar], "aar": faktor_aar},
+                "antal": dict(antal), "maaneder": [maaneder[m] for m in sorted(maaneder)],
+            }  # fmt: skip
+
+        i_dag = self._ur().astimezone(DANSK_TID)
+        return {
+            **self._koer(byg, skriver=False), **{k: o[k] for k in ("periode", "biler", "ialt", "scope", "groen", "faktor", "sprunget")},
+            "braendvaerdi": BRAENDVAERDI, "lavet": iso(self._ur()), "slut": i_dag.strftime("%Y-%m")[: len(valgt)] > valgt,
+        }  # fmt: skip
+
+    def raekker(self, periode: str) -> dict[str, Any]:
+        """Alle rækker bag tallene, så andre kan regne efter."""
+        if not re.fullmatch(r"\d{4}(-\d{2})?", periode, re.A):
+            raise FlaadeFejl("periode")
+        sql = (
+            "SELECT r.plade, COALESCE(b.ejer, 'firma') ejer, type, start, slut, maengde, beloeb, sted, omraade, co2, tilstand, stand "
+            "FROM raekker r LEFT JOIN biler b ON b.plade=r.plade WHERE substr(maaned, 1, ?)=? ORDER BY start, r.plade"
+        )
+        return {"raekker": self._koer(lambda db: [dict(r) for r in db.execute(sql, (len(periode), periode))], skriver=False) or []}
 
     @staticmethod
     def _km(db: sqlite3.Connection, biler: dict[str, dict[str, Any]], periode: str, egne: dict[str, float]) -> int:

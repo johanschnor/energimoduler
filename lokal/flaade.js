@@ -211,7 +211,7 @@ function tegn() {
   const scope = [["1", t("scope 1, brændstof i firmabiler", "scope 1, fuel in company cars")], ["2", t("scope 2, el i firmabiler", "scope 2, electricity in company cars")], ["3", t("scope 3, medarbejdernes egne biler", "scope 3, employees' own cars")]].filter(([n]) => data.scope[n] > 0);
   $("overblik").innerHTML = `<section class="boks">
     <div class="linje hoved"><h2>${t("Overblik", "Overview")}</h2>
-      <select id="periode" aria-label="${t("Periode", "Period")}">${aar.map((a) => `<option value="${a}">${a}</option>${maaneder.filter((m) => m.startsWith(a)).map((m) => `<option value="${m}">${maanedNavn(m)}</option>`).join("")}`).join("")}</select></div>
+      <span class="linje"><a class="knap" href="flaade-rapport?periode=${data.periode}">${t("Rapport", "Report")}</a><select id="periode" aria-label="${t("Periode", "Period")}">${aar.map((a) => `<option value="${a}">${a}</option>${maaneder.filter((m) => m.startsWith(a)).map((m) => `<option value="${m}">${maanedNavn(m)}</option>`).join("")}`).join("")}</select></span></div>
     <div class="tal">${kasse(co2(ialt), data.scope["3"] ? t("kg CO₂e i alt", "kg CO₂e in total") : "kg CO₂e")}${ialt.kwh ? kasse(tal(ialt.kwh), t("kWh ladet", "kWh charged")) : ""}${ialt.diesel ? kasse(tal(ialt.diesel), t("liter diesel", "litres of diesel")) : ""}${ialt.benzin ? kasse(tal(ialt.benzin), t("liter benzin", "litres of petrol")) : ""}${ialt.km ? kasse(tal(ialt.km), "km") : ""}</div>
     ${scope.length ? `<div class="tal scope">${scope.map(([n, navn]) => kasse(`${tal(data.scope[n])} kg`, navn)).join("")}</div>` : ""}
     ${noter.map((n) => `<p role="status">${esc(n)}</p>`).join("")}
