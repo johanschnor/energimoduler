@@ -197,6 +197,9 @@ async function start() {
   document.documentElement.lang = sprog;
   tekster = await kald(`/tekster/${sprog}.json`);
   $("aabn").textContent = t("Indstillinger", "Settings");
+  $("flaade").textContent = t("Flåde", "Fleet");
+  // Flåden kan kun åbnes på computeren selv.
+  $("flaade").hidden = !/^(localhost|127\..*|\[::1\])$/.test(location.hostname);
   visKort();
 }
 

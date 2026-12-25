@@ -57,6 +57,7 @@ from energimoduler.husstand import Husstand, byg
 from energimoduler.ladelog import Ladelog
 from energimoduler.land import Land
 from energimoduler.oekonomi import KONTANT, LAAN, LEASING, POSTER, beregn
+from flaade import Flaade, FlaadeFejl
 
 HVERT = 300  # sekunder mellem opdateringer
 PORT = 8787
@@ -214,6 +215,7 @@ class Program:
         # Hentning kan tage mange sekunder og må ikke holde siden tilbage.
         self._net = threading.Lock()
         self.vaek = threading.Event()
+        self.flaade = Flaade(mappe / "flaade.db", hent, self.lager, self._net, ur)
 
     async def _lav_land(self) -> Land:
         # Python 3.9 kan kun lave asyncio.Lock, mens en løkke kører.
@@ -360,10 +362,13 @@ FILER = {
     "/lokal.js": (HER / "lokal.js", "text/javascript"),
     "/visning.js": (KODE / "frontend" / "visning.js", "text/javascript"),
     "/energimoduler.js": (KODE / "frontend" / "energimoduler.js", "text/javascript"),
+    "/flaade": (HER / "flaade.html", "text/html"),
+    "/flaade.js": (HER / "flaade.js", "text/javascript"),
     "/tekster/da.json": (KODE / "translations" / "da.json", "application/json"),
     "/tekster/en.json": (KODE / "translations" / "en.json", "application/json"),
 }
 STOERST = 64_000
+STOERSTE_FIL = 12_000_000
 
 
 def egen_vaert(vaert: str | None) -> bool:
@@ -394,18 +399,29 @@ def lav_server(program: Program, adresse: str, port: int) -> ThreadingHTTPServer
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "SAMEORIGIN")
             self.end_headers()
-            self.wfile.write(indhold)
+            try:
+                self.wfile.write(indhold)
+            except ConnectionError:
+                pass  # siden blev lukket imens
 
         def _json(self, d: Any, status: int = 200) -> None:
             self._send(status, json.dumps(d, ensure_ascii=False).encode(), "application/json")
+
+        def _maa(self, sti: str) -> bool:
+            """Flåden er personoplysninger og kan kun åbnes på computeren selv, også med --netvaerk."""
+            return not sti.startswith(("/flaade", "/api/flaade")) or ipaddress.ip_address(self.client_address[0]).is_loopback
 
         def do_GET(self) -> None:  # noqa: N802
             if not egen_vaert(self.headers.get("Host")):
                 return self._json({"fejl": "vaert"}, 403)
             sti = urlsplit(self.path)
+            if not self._maa(sti.path):
+                return self._json({"fejl": "Flåden kan kun åbnes på den computer, programmet kører på. / The fleet can only be opened on the computer running the program."}, 403)
             if sti.path in FILER:
                 fil, slags = FILER[sti.path]
                 return self._send(200, fil.read_bytes(), slags)
+            if sti.path == "/api/flaade":
+                return self._json(program.flaade.overblik(parse_qs(sti.query).get("periode", [""])[0]))
             if sti.path == "/api/status":
                 return self._json(program.status())
             # Widgets på telefonen bruger samme adresse som i Home Assistant.
@@ -422,14 +438,21 @@ def lav_server(program: Program, adresse: str, port: int) -> ThreadingHTTPServer
             # En fremmed side kan ikke sende JSON hertil uden browserens tilladelse.
             if self.headers.get_content_type() != "application/json":
                 return self._json({"fejl": "Content-Type: application/json"}, 415)
-            handling = {"/api/indstillinger": program.gem_valg, "/api/maaling": program.maaling}.get(self.path)
+            if not self._maa(self.path):
+                return self._json({"fejl": "kun_egen_computer"}, 403)
+            handling = {
+                "/api/indstillinger": program.gem_valg, "/api/maaling": program.maaling,
+                "/api/flaade/proev": program.flaade.proev, "/api/flaade/importer": program.flaade.importer, "/api/flaade/fjern": program.flaade.fjern,
+            }.get(self.path)  # fmt: skip
             if not handling:
                 return self._json({"fejl": "findes_ikke"}, 404)
             try:
                 laengde = int(self.headers.get("Content-Length") or 0)
-                if not 0 < laengde <= STOERST:
+                if not 0 < laengde <= (STOERSTE_FIL if self.path.startswith("/api/flaade/") else STOERST):
                     return self._json({"fejl": "laengde"}, 413)
                 return self._json(handling(json.loads(self.rfile.read(laengde))))
+            except FlaadeFejl as fejl:
+                return self._json(fejl.d, 400)
             except Ugyldig as fejl:
                 return self._json({"fejl": "ugyldig", "felt": str(fejl)}, 400)
             except ValueError:
@@ -470,6 +493,7 @@ def main() -> None:
     except OSError as fejl:
         sys.exit(f"Port {a.port} kan ikke bruges ({fejl.strerror}). Kører programmet allerede? Prøv ellers --port {a.port + 1}")
     threading.Thread(target=program.koer, daemon=True).start()
+    threading.Thread(target=program.flaade.koer, args=(asyncio.run,), daemon=True).start()
     egen = f"http://localhost:{a.port}"
     print(f"Energimoduler {VERSION}: {egen}")
     if a.netvaerk:

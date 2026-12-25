@@ -144,6 +144,17 @@ Lige efter starten kan nogle kort mangle tal i et minut, fordi Energinet begræn
 - **Start sammen med en Raspberry Pi:** kør `crontab -e`, og tilføj `@reboot python3 /sti/til/energimoduler-main/lokal/start.py --netvaerk --uden-browser`.
 - **Dine tal** gemmes i mappen `.energimoduler` i din hjemmemappe. Slet den for at begynde forfra.
 
+### Flåde
+
+![Flådens side med opdigtede biler](docs/billeder/flaade.png)
+
+Tryk på **Flåde** på siden, og vælg en CSV-fil fra tankkortet eller ladeoperatøren. Du får kWh, liter og CO₂ pr. bil for hvert år og hver måned.
+
+- **Tankninger** skal have dato, nummerplade, brændstof og liter. **Ladninger** skal have dato, nummerplade og kWh, og gerne sluttid og adresse. Rækkefølgen er ligegyldig, og hedder kolonnerne noget andet, vælger du dem selv på siden.
+- Ladninger regnes med elnettets CO₂ i de timer, bilen ladede. Postnummeret i adressen afgør, om det er vest eller øst for Storebælt.
+- Den samme række i to filer tælles kun én gang.
+- Siden kan kun åbnes på den computer, programmet kører på, også med `--netvaerk`. Nummerplader og ladetider kan være personoplysninger og ligger ukrypteret i `.energimoduler/flaade.db`, så brug kun en computer, som kun de rette har adgang til.
+
 ### Elmåler og bil uden Home Assistant
 
 Elpris, CO₂, Elnettet, Bilens økonomi, kommunen og Danmark virker med det samme. Kortene om ladninger og husstanden kræver, at noget sender tællerens stand i kWh, for eksempel et script hvert femte minut:
@@ -166,7 +177,7 @@ Projektet er ikke lavet af eller for Energinet.
 
 ## Udvikling
 
-Tallene og visningen er adskilt af [et fast dataformat](docs/dataformat.md). Kør testene med `python -m pytest` og `node --test tests/*.test.mjs`. Widgetterne rettes i `iphone/kilde`, og `node scripts/iphone.mjs` laver de færdige scripts. Udgaven uden Home Assistant ligger i `lokal` og testes med `python3 tests/lokal_uden_ha.py`.
+Tallene og visningen er adskilt af [et fast dataformat](docs/dataformat.md). Kør testene med `python -m pytest` og `node --test tests/*.test.mjs`. Widgetterne rettes i `iphone/kilde`, og `node scripts/iphone.mjs` laver de færdige scripts. Udgaven uden Home Assistant ligger i `lokal` og testes med `python3 tests/lokal_uden_ha.py` og `python3 tests/lokal_flaade.py`.
 
 ---
 
@@ -206,5 +217,6 @@ A small program shows the same cards in the browser on your own computer or a Ra
 
 Add `--netvaerk` to open the page from phones and screens on your own network. There is no password, so anyone on the network can see and change the figures. Do not open the port to the internet. Your figures are stored in the folder `.energimoduler` in your home folder. The cards about charges and your home need a script that sends the meter reading; the commands are in the Danish section above and under **Settings** on the page.
 
+**Fleet:** click **Fleet** on the page and choose a CSV file with refuelling (date, number plate, fuel, litres) or charging (date, number plate, kWh, preferably end time and address). You get kWh, litres and CO₂ per car for each year and month. Charging uses the grid's CO₂ in the hours the car charged. The page can only be opened on the computer running the program, and the data stay there, unencrypted, in `.energimoduler/flaade.db`.
 
 Source: [Energinet, Energi Data Service](https://www.energidataservice.dk), CC BY 4.0. This project is not affiliated with Energinet. Code: MIT.

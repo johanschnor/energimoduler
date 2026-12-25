@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Flåde · Energimoduler</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--primary-text-color:#141414;--secondary-text-color:#5e5e5e;--disabled-text-color:#bdbdbd;--divider-color:#e0e0e0;--card-background-color:#fff;--bund:#f4f4f5}
+@media (prefers-color-scheme:dark){:root{--primary-text-color:#e1e1e1;--secondary-text-color:#9b9b9b;--disabled-text-color:#6f6f6f;--divider-color:#3a3a3a;--card-background-color:#1c1c1c;--bund:#111}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bund);color:var(--primary-text-color);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:76rem;margin:0 auto;padding:1.5rem 1rem 3rem}
+.top{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1rem}
+h1{font-size:1.125rem;margin:0;text-transform:uppercase;letter-spacing:.04em}
+h2{font-size:1rem;margin:2rem 0 .5rem}
+h2:first-child{margin-top:0}
+h3{font-size:.9375rem;margin:1.25rem 0 .25rem}
+p{margin:.35rem 0;color:var(--secondary-text-color);font-size:.9375rem}
+button,input,select{font:inherit;color:inherit}
+.knap{padding:.4rem .9rem;border:1px solid var(--primary-text-color);background:none;font-size:.875rem;font-weight:700;cursor:pointer}
+a.knap{color:inherit;text-decoration:none}
+.knap.fyldt{background:var(--primary-text-color);color:var(--card-background-color)}
+:focus-visible{outline:2px solid #16a34a;outline-offset:2px}
+.boks{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:12px;padding:1.25rem;margin-bottom:1rem}
+.boks>:first-child{margin-top:0}
+select,input[type=text]{padding:.4rem .55rem;border:1px solid var(--divider-color);background:var(--bund)}
+.linje{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
+.tal{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:1rem}
+.tal b{display:block;font-size:1.75rem;line-height:1.2;font-variant-numeric:tabular-nums}
+.tal span,.note{color:var(--secondary-text-color);font-size:.875rem}
+.rul{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.9375rem;font-variant-numeric:tabular-nums}
+th{font-size:.8125rem;color:var(--secondary-text-color);font-weight:400}
+th,td{text-align:right;padding:.45rem .5rem;border-bottom:1px solid var(--divider-color);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+th:last-child,td:last-child{padding-right:0}
+tbody tr:last-child>*{border-bottom:0}
+td.navn{white-space:normal;overflow-wrap:anywhere}
+.andel{width:22%;min-width:5rem}
+.andel i{display:block;height:.5rem;background:#16a34a}
+.andel .diesel{background:#b91c1c}
+.andel .benzin{background:#f87171}
+.fold{border:0;background:none;padding:.5rem 0 0;font-size:.875rem;font-weight:700;cursor:pointer}
+.felter{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:.9rem 1.25rem;margin:.75rem 0}
+.felter label{font-size:.875rem}
+.felter label>*{display:block;width:100%;margin-top:.2rem}
+#fejl{color:#b91c1c}
+@media (prefers-color-scheme:dark){#fejl{color:#f87171}}
+@media (max-width:34rem){.andel{display:none}.tal{grid-template-columns:1fr 1fr}table{font-size:.875rem}th{font-size:.75rem}th,td{padding:.45rem .2rem}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><h1 id="titel">Flåde</h1><a class="knap" id="tilbage" href="./"></a></div>
+<section class="boks" id="import"></section>
+<div id="overblik"></div>
+</main>
+<noscript>Siden kræver JavaScript. / This page needs JavaScript.</noscript>
+<script type="module" src="flaade.js"></script>
+</body>
+</html>
