@@ -39,16 +39,30 @@ th:last-child,td:last-child{padding-right:0}
 tbody tr:last-child>*{border-bottom:0}
 td.navn{white-space:normal;overflow-wrap:anywhere}
 .andel{width:22%;min-width:5rem}
-.andel i{display:block;height:.5rem;background:#16a34a}
-.andel .diesel{background:#b91c1c}
-.andel .benzin{background:#f87171}
+.andel i{display:block;height:.5rem}
+.hoved{justify-content:space-between;margin-bottom:1rem}
+.hoved h2{margin:0}
+.scope{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--divider-color)}
+.scope b{font-size:1.125rem}
+.valg{display:inline-flex;border:1px solid var(--divider-color)}
+.valg button{border:0;background:none;padding:.3rem .7rem;font-size:.8125rem;font-weight:700;cursor:pointer;color:var(--secondary-text-color)}
+.valg [aria-pressed=true]{background:var(--primary-text-color);color:var(--card-background-color)}
+.top-tal{margin:1rem 0 .15rem;border-bottom:1px dashed var(--divider-color)}
+.soejler{display:flex;gap:3px}
+.soejler>div{flex:1;min-width:0;text-align:center}
+.stak{display:flex;flex-direction:column;justify-content:flex-end;height:9rem;border-bottom:1px solid var(--divider-color)}
+.stak i{display:block}
+.soejler small{display:block;height:1.2rem;font-size:.75rem;color:var(--secondary-text-color);white-space:nowrap}
+.signatur{display:flex;gap:1rem;flex-wrap:wrap}
+.signatur i{display:inline-block;width:.7rem;height:.7rem;margin-right:.35rem}
+input.km{width:7rem;text-align:right}
 .fold{border:0;background:none;padding:.5rem 0 0;font-size:.875rem;font-weight:700;cursor:pointer}
 .felter{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:.9rem 1.25rem;margin:.75rem 0}
 .felter label{font-size:.875rem}
 .felter label>*{display:block;width:100%;margin-top:.2rem}
-#fejl{color:#b91c1c}
-@media (prefers-color-scheme:dark){#fejl{color:#f87171}}
-@media (max-width:34rem){.andel{display:none}.tal{grid-template-columns:1fr 1fr}table{font-size:.875rem}th{font-size:.75rem}th,td{padding:.45rem .2rem}}
+#fejl,#bilfejl{color:#b91c1c}
+@media (prefers-color-scheme:dark){#fejl,#bilfejl{color:#f87171}}
+@media (max-width:34rem){.andel,.bred{display:none}.tal{grid-template-columns:1fr 1fr}table{font-size:.875rem}th{font-size:.75rem}th,td{padding:.45rem .2rem}}
 [hidden]{display:none!important}
 </style>
 </head>

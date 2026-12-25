@@ -442,7 +442,7 @@ def lav_server(program: Program, adresse: str, port: int) -> ThreadingHTTPServer
                 return self._json({"fejl": "kun_egen_computer"}, 403)
             handling = {
                 "/api/indstillinger": program.gem_valg, "/api/maaling": program.maaling,
-                "/api/flaade/proev": program.flaade.proev, "/api/flaade/importer": program.flaade.importer, "/api/flaade/fjern": program.flaade.fjern,
+                "/api/flaade/proev": program.flaade.proev, "/api/flaade/importer": program.flaade.importer, "/api/flaade/fjern": program.flaade.fjern, "/api/flaade/bil": program.flaade.ret_bil,
             }.get(self.path)  # fmt: skip
             if not handling:
                 return self._json({"fejl": "findes_ikke"}, 404)

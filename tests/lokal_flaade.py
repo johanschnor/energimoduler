@@ -46,6 +46,9 @@ class Net:
         timer = [fra + timedelta(hours=i) for i in range(int((til - fra).total_seconds() // 3600))]
         if navn == "CO2Emis":
             r = [{"Minutes5UTC": (t + timedelta(minutes=m)).isoformat(), "PriceArea": o, "CO2Emission": 300 if t.hour % 2 else 100} for o in omr for t in timer for m in (0, 5)]
+        elif navn == "DeclarationGridmix":
+            # Vedvarende i alt: 60 % i lige timer og 20 % i ulige, delt på to kilder.
+            r = [{"HourUTC": t.isoformat(), "PriceArea": o, "Version": "Final", "SharePPM": 100_000 if t.hour % 2 else 300_000} for o in omr for t in timer for _ in (0, 1)]
         else:
             r = [{"HourUTC": t.isoformat(), "PriceArea": o, "Version": v, "CH4PerkWh": 0, "N2OPerkWh": n} for o in omr for t in timer for v, n in (("Final", 10), ("Initial", 99))]
         return 200, None, json.dumps({"records": r})
@@ -104,6 +107,24 @@ class Fil(unittest.TestCase):
         self.assertIsNone(self.laes("Dato;Regnr;kWh;Land\n01-12-2026;EL11111;5;SE\n")["raekker"][0]["omraade"])
         self.assertEqual(self.laes("Start;Slut;Regnr;kWh\n01-12-2026 10:00;01-12-2026 09:00;EL11111;5\n")["fejl"][0]["fejl"], "slut")
 
+    def test_koersel_og_km_stand(self) -> None:
+        f = self.laes("Dato;Regnr;Km\n01-12-2026;EL11111;42,5\n01-12-2026;EL11111;6000\n")
+        self.assertEqual((f["slags"], f["raekker"][0]["type"], f["raekker"][0]["maengde"], f["fejl"][0]["fejl"]), ("koersel", "km", 42.5, "for_meget"))
+        f = self.laes("Dato;Regnr;Km-stand\n01-12-2026;EL11111;123.456\n01-12-2026;EL11111;x\n")
+        self.assertEqual((f["mangler"], f["raekker"][0]["type"], f["raekker"][0]["stand"], len(f["fejl"])), ([], "stand", 123456, 1))
+        # En ulæselig km-stand koster ikke tankningen.
+        f = self.laes("Dato;Regnr;Vare;Liter;Kilometerstand\n01-12-2026;AB12345;Diesel;40;ukendt\n02-12-2026;AB12345;Diesel;40;12 345 km\n")
+        self.assertEqual([r["stand"] for r in f["raekker"]], [None, 12345])
+        self.assertEqual(self.laes("Dato;Regnr\n01-12-2026;EL11111\n", slags="koersel")["mangler"], ["km"])
+
+    def test_forkerte_km_stande(self) -> None:
+        def g(*km):
+            return [s[2] for s in flaade.gode_stande([(f"2026-01-{i + 1:02}T12:00:00Z", "2026-01", k) for i, k in enumerate(km)])]
+
+        self.assertEqual(g(), [])
+        self.assertEqual(g(10_000, 10_400, 99_999, 10_900, 1, 11_200), [10_000, 10_400, 10_900, 11_200])
+        self.assertEqual(g(10_000, 10_400, 990_000), [10_000, 10_400])
+
     def test_kolonner_vaelges_selv(self) -> None:
         tekst = "Hvornår;Mængde\n01-12-2026 10:00;5\n"
         self.assertEqual(self.laes(tekst, slags="ladning")["mangler"], ["dato", "nummerplade", "kwh"])
@@ -143,14 +164,14 @@ class Lager(unittest.TestCase):
         o = self.f.overblik()
         # 9:30-11:30 UTC: en fjerdedel i 9 (300), halvdelen i 10 (100) og en fjerdedel i 11 (300), tillagt 2,65.
         self.assertEqual((o["ialt"]["co2"], o["ialt"]["venter"]), (round(20 * (200 + 2.65) / 1000, 3), 0))
-        self.assertEqual([k[1] for k in self.net.kald], [["DK2"], ["DK2"]])
+        self.assertEqual([k[1] for k in self.net.kald], [["DK2"]] * 3)
 
     def test_et_aar_i_begge_landsdele_er_faa_kald(self) -> None:
         dage = [datetime(2026, 1, 1, 9) + timedelta(days=i) for i in range(0, 350, 7)]
         self.f.importer({"tekst": "Start;Slut;Regnr;kWh;Sted\n" + "".join(f"{d};{d + timedelta(hours=2)};EL1111{i % 3};10;{'2100 København' if i % 2 else '8000 Aarhus'}\n" for i, d in enumerate(dage))})
         self.assertIsNone(self.hent())
         self.assertEqual(self.f.overblik()["ialt"]["co2"], round(len(dage) * 10 * 202.65 / 1000, 3))
-        self.assertEqual(len(self.net.kald), 4)
+        self.assertEqual(len(self.net.kald), 6)
 
     def test_samme_raekke_i_to_filer_taeller_en_gang(self) -> None:
         to = TANK + TANK.splitlines()[1] + "\n"
@@ -203,10 +224,81 @@ class Lager(unittest.TestCase):
         self.f.importer({"tekst": LAD})
         self.net.svar["DeclarationGridEmission"] = (429, None, "Try again in 6 seconds.")
         self.assertEqual(self.hent(), 11)
+        # CO2 vises allerede, med reserven for de andre gasser.
+        o = self.f.overblik()["ialt"]
+        self.assertEqual((o["foreloebig"], o["co2"]), (1, round(20 * 202 / 1000, 3)))
         del self.net.svar["DeclarationGridEmission"]
         self.nu += timedelta(seconds=11)
         self.assertIsNone(self.hent())
-        self.assertEqual([k[0] for k in self.net.kald], ["CO2Emis", "DeclarationGridEmission", "DeclarationGridEmission"])
+        self.assertEqual([k[0] for k in self.net.kald], ["CO2Emis", "DeclarationGridEmission", "DeclarationGridEmission", "DeclarationGridmix"])
+        self.assertEqual(self.f.overblik()["ialt"]["co2"], round(20 * 202.65 / 1000, 3))
+
+    def test_scope_og_km(self) -> None:
+        self.f.importer({"tekst": "Dato;Regnr;Vare;Liter;Km-stand\n20-12-2025;AB12345;Diesel;10;1000\n10-01-2026;AB12345;Diesel;10;1500\n10-02-2026;AB12345;Diesel;10;2500\n10-02-2026;CD67890;Benzin;10;\n"})
+        self.f.importer({"tekst": LAD})
+        self.hent()
+        o = self.f.overblik("2026")
+        el = o["scope"]["2"]
+        self.assertEqual((o["scope"]["1"], o["scope"]["3"], o["ialt"]["km"]), (round(20 * 2.699 + 24.51, 3), 0, 1500))
+        self.assertEqual({b["plade"]: b["km"] for b in o["biler"]}, {"AB12345": 1500, "CD67890": None, "EL11111": None})
+        self.assertEqual({b["plade"]: b["km"] for b in self.f.overblik("2026-02")["biler"]}["AB12345"], 1000)
+        for p in ("EL11111", "CD67890"):
+            self.f.ret_bil({"plade": p, "ejer": "privat"})
+        o = self.f.overblik("2026")
+        self.assertEqual((o["scope"]["1"], o["scope"]["2"], o["scope"]["3"]), (53.98, 0, round(24.51 + el, 3)))
+        # Ture går før km-stand, og det skrevne tal går før begge.
+        self.f.importer({"tekst": "Dato;Regnr;Km\n10-02-2026;AB12345;70\n11-02-2026;AB12345;80\n"})
+        self.assertEqual(self.f.overblik("2026")["ialt"]["km"], 150)
+        self.f.ret_bil({"plade": "AB12345", "aar": 2026, "km": 1600})
+        self.assertEqual((self.f.overblik("2026")["ialt"]["km"], self.f.overblik("2026-02")["ialt"]["km"]), (1600, 150))
+        self.f.ret_bil({"plade": "AB12345", "aar": 2026, "km": None})
+        self.assertEqual(self.f.overblik("2026")["ialt"]["km"], 150)
+        for d in (None, {}, {"plade": "XX99999", "ejer": "firma"}, {"plade": "AB12345", "ejer": "x"}, {"plade": "AB12345", "aar": 2026, "km": -1}, {"plade": "AB12345", "aar": 2026, "km": True}):
+            with self.assertRaises(flaade.FlaadeFejl):
+                self.f.ret_bil(d)
+        for f in self.f.overblik()["filer"]:
+            self.f.fjern({"fil": f["nr"]})
+        self.assertEqual(self.f._koer(lambda db: db.execute("SELECT COUNT(*) FROM biler").fetchone()[0]), 0)
+
+    def test_udvikling(self) -> None:
+        self.f.importer({"tekst": TANK + "31-12-2025 23:30;AB12345;diesel;10;;\n"})
+        u = self.f.overblik("2026")["udvikling"]
+        self.assertEqual((u[0]["maaned"], u[-1]["maaned"], u[0]["diesel"], u[0]["co2"]["benzin"]), ("2026-01", "2026-12", 48.2, 2541.07))
+        u = self.f.overblik("2026-01")["udvikling"]
+        self.assertEqual((len(u), u[0]["maaned"], u[-2]["diesel"], u[-1]["maaned"]), (12, "2025-02", 10, "2026-01"))
+
+    def test_groen_stroem(self) -> None:
+        self.f.importer({"tekst": LAD + "2026-12-01 10:30;2026-12-01 12:30;EL11111;7;Vej 1, 2100 København\n".replace("7;", "0,0;")})
+        self.assertIsNone(self.hent())
+        g = self.f.overblik()["groen"]
+        # Halvdelen i en lige time (60 %) og halvdelen i ulige (20 %). Døgnets fire bedste er alle 60 %.
+        self.assertEqual((g["kwh"], g["andel"], g["nettet"], g["bedste"], g["uden"]), (20, 0.4, 0.4, 0.6, 0))
+        self.assertEqual([(i, t["kwh"], t["groen"]) for i, t in enumerate(g["timer"]) if t["kwh"]], [(10, 5, 1), (11, 10, 6), (12, 5, 1)])
+
+    def test_mislykket_kald_proeves_igen(self) -> None:
+        self.f.importer({"tekst": LAD.replace("2026-12-01", "2026-03-01")})
+        self.net.svar["DeclarationGridmix"] = (500, None, "")
+        self.assertEqual(self.hent(), 3600)
+        o = self.f.overblik()
+        self.assertEqual((o["ialt"]["venter"], o["groen"]), (0, {"kwh": 0, "uden": 20}))
+        del self.net.svar["DeclarationGridmix"]
+        self.nu += timedelta(hours=1)
+        self.assertIsNone(self.hent())
+        self.assertEqual(self.f.overblik()["groen"]["kwh"], 20)
+
+    def test_fil_fra_foerste_udgave(self) -> None:
+        self.f.importer({"tekst": TANK})
+        self.f.importer({"tekst": LAD})
+        self.hent()
+
+        def tilbage(db) -> None:
+            db.executescript("DROP TABLE biler; DROP TABLE km_aar; DROP TABLE elnet; CREATE TABLE elnet(omraade TEXT, time INTEGER, co2 REAL, andre REAL, hentet INTEGER);"
+                             "CREATE TABLE r2 AS SELECT id, plade, type, start, slut, maaned, maengde, beloeb, sted, omraade, co2, tilstand FROM raekker; DROP TABLE raekker; ALTER TABLE r2 RENAME TO raekker; PRAGMA user_version=0")
+
+        self.f._koer(tilbage)
+        self.assertEqual(self.f.overblik()["ialt"]["antal"], 3)
+        self.assertIsNone(self.hent())
+        self.assertEqual(self.f.overblik()["groen"]["andel"], 0.4)
 
     def test_hul_paa_en_time(self) -> None:
         self.f.importer({"tekst": LAD})

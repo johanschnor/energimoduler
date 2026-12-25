@@ -1,4 +1,4 @@
-"""Flåden: tankninger og ladninger fra CSV-filer, og hvad de giver af CO2 pr. bil.
+"""Flåden: tankninger og ladninger fra CSV-filer, og hvad de giver af CO2 pr. bil, scope og måned.
 
 Alt ligger i én SQLite-fil på computeren. Kun elnettets tal hentes udefra.
 Kolonner og faktorer for brændstof er de samme som på offlist.dk.
@@ -24,7 +24,11 @@ from energimoduler.hentning import PAUSE_LUFT
 
 MAKS_RAEKKER = 20_000
 BID_TIMER = 183 * 24
-TANKNING, LADNING = "tankning", "ladning"
+# Vedvarende i Energinets deklaration: biomasse og biogas, vand, sol, vind og anden vedvarende.
+# Affald tæller ikke med, fordi en del af det er fossilt.
+VEDVARENDE = ["R01", "R01-1", "R01-2", "R01-3", "R01-4", "R01-5", "R11x", "R15x", "R16", "R18", "R19"]
+SUMMER = ("kwh", "diesel", "benzin", "km", "co2", "beloeb", "medBeloeb", "antal", "venter", "ukendt", "foreloebig")
+TANKNING, LADNING, KOERSEL = "tankning", "ladning", "koersel"
 
 # kg CO2e pr. liter. Energistyrelsens standardfaktorer for rapporteringsåret 2025
 # (2,398 og 2,658 kg CO2), tillagt metan og lattergas efter IPCC 2006, tabel 3.2.2.
@@ -47,16 +51,19 @@ KOLONNER: dict[str, tuple[str, ...]] = {
     "braendstof": ("braendstof", "brandstof", "braendstoftype", "drivmiddel", "produkt", "produktnavn", "vare", "varenavn", "fuel", "fueltype", "product"),
     "liter": ("liter", "litre", "liters", "litres", "maengde", "mangde", "volumen", "volume", "antal", "antalliter", "quantity"),
     "kwh": ("kwh", "energi", "energy", "energikwh", "energykwh", "forbrugkwh", "ladetkwh", "maengdekwh", "antalkwh", "leveretenergi"),
+    "km": ("km", "kilometer", "distance", "distancekm", "afstand", "afstandkm", "koertekm", "antalkm", "kmkoert", "kmialt"),
+    "stand": ("kmstand", "kilometerstand", "kmtaeller", "kilometertaeller", "kilometertal", "odometer", "odometerkm", "mileage", "tachometer"),
     "beloeb": ("beloeb", "belob", "beloebdkk", "belobdkk", "pris", "amount", "amountdkk", "total", "totalbeloeb"),
     "sted": ("sted", "station", "tankstation", "ladestation", "lokation", "location", "adresse", "address", "site"),
     "land": ("land", "landekode", "country", "countrycode"),
     "omraade": ("omraade", "prisomraade", "pricearea"),
 }  # fmt: skip
 REN_DATO = ("dato", "date", "startdato", "startdate", "transaktionsdato", "koebsdato", "kobsdato")
-PAAKRAEVET = {TANKNING: ("dato", "nummerplade", "braendstof", "liter"), LADNING: ("dato", "nummerplade", "kwh")}
+PAAKRAEVET = {TANKNING: ("dato", "nummerplade", "braendstof", "liter"), LADNING: ("dato", "nummerplade", "kwh"), KOERSEL: ("dato", "nummerplade", "km")}
 BRUGES = {
-    TANKNING: ("dato", "tid", "nummerplade", "braendstof", "liter", "beloeb", "sted"),
-    LADNING: ("dato", "tid", "slut", "varighed", "nummerplade", "kwh", "beloeb", "sted", "land", "omraade"),
+    TANKNING: ("dato", "tid", "nummerplade", "braendstof", "liter", "stand", "beloeb", "sted"),
+    LADNING: ("dato", "tid", "slut", "varighed", "nummerplade", "kwh", "stand", "beloeb", "sted", "land", "omraade"),
+    KOERSEL: ("dato", "tid", "nummerplade", "km", "stand"),
 }
 
 
@@ -82,13 +89,38 @@ def _enkel(s: str) -> str:
 
 def laes_tal(raa: str) -> Optional[float]:
     """Dansk eller engelsk: 48,20 · 48.20 · 1.234,56 · 1,234.56 · 612,50 kr."""
-    s = re.sub(r"(kr\.?|dkk|kwh|liter|l)$", "", re.sub(r"\s", "", raa), flags=re.I)
+    s = re.sub(r"(kr\.?|dkk|kwh|liter|km|l)$", "", re.sub(r"\s", "", raa), flags=re.I)
     komma, punktum = s.rfind(","), s.rfind(".")
     if komma >= 0 and punktum >= 0:
         s = s.replace(".", "").replace(",", ".") if komma > punktum else s.replace(",", "")
     else:
         s = s.replace(",", ".")
     return float(s) if re.fullmatch(r"-?\d+(\.\d+)?", s, re.A) else None
+
+
+def laes_stand(raa: str) -> Optional[float]:
+    """Kilometertælleren. 123.456 er her tusinder, ikke decimaler. Ulæseligt giver None, for rækken kan bruges uden."""
+    s = re.sub(r"\s|km$", "", raa, flags=re.I)
+    v = float(re.sub(r"[.,]", "", s)) if re.fullmatch(r"\d{1,3}([.,]\d{3})+", s, re.A) else laes_tal(s)
+    return v if v is not None and 0 < v < 3_000_000 else None
+
+
+def gode_stande(alle: list[tuple[str, str, float]]) -> list[tuple[str, str, float]]:
+    """Den længste række af stande (tid, måned, km), der passer sammen.
+
+    Km-stande tastes ofte forkert på tanken. Tælleren går aldrig baglæns, og 2.000 km om dagen er loftet.
+    """
+    laengde, forrige = [1] * len(alle), [-1] * len(alle)
+    dage = [laes_utc(t).timestamp() / 86400 for t, _, _ in alle]
+    for i, (_, _, km) in enumerate(alle):
+        for j in range(max(0, i - 60), i):
+            if 0 <= km - alle[j][2] <= 2000 * max(1, dage[i] - dage[j]) and laengde[j] + 1 > laengde[i]:
+                laengde[i], forrige[i] = laengde[j] + 1, j
+    ud, i = [], max(range(len(alle)), key=laengde.__getitem__) if alle else -1
+    while i >= 0:
+        ud.append(alle[i])
+        i = forrige[i]
+    return ud[::-1]
 
 
 _KL = r"(?:[T\s]+(?:kl\.?\s*)?(\d{1,2})[:.](\d{2})(?:[:.](\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?)?"
@@ -197,7 +229,7 @@ def laes_fil(d: Any, nu: datetime) -> dict[str, Any]:
         raise FlaadeFejl("for_mange", antal=len(alle) - 1, maks=MAKS_RAEKKER)
     overskrifter = alle[0][1]
     kol = find_kolonner(overskrifter)
-    slags = d.get("slags") or (LADNING if "kwh" in kol and "braendstof" not in kol else TANKNING)
+    slags = d.get("slags") or (TANKNING if "braendstof" in kol else LADNING if "kwh" in kol else KOERSEL if "km" in kol or "stand" in kol else TANKNING)
     if slags not in PAAKRAEVET:
         raise FlaadeFejl("slags")
     if isinstance(valgt := d.get("kolonner"), dict):
@@ -212,7 +244,7 @@ def laes_fil(d: Any, nu: datetime) -> dict[str, Any]:
     omraade = d.get("omraade") if d.get("omraade") in ("DK1", "DK2") else "DK1"
     ud: dict[str, Any] = {
         "slags": slags, "overskrifter": overskrifter, "kolonner": kol, "felter": BRUGES[slags], "eksempel": alle[1][1],
-        "mangler": [f for f in PAAKRAEVET[slags] if f not in kol and not (f == "nummerplade" and fast)],
+        "mangler": [f for f in PAAKRAEVET[slags] if f not in kol and not (f == "nummerplade" and fast) and not (f == "km" and "stand" in kol)],
         "raekker": [], "fejl": [],
     }  # fmt: skip
     if ud["mangler"]:
@@ -224,7 +256,7 @@ def laes_fil(d: Any, nu: datetime) -> dict[str, Any]:
             return felter[i] if i is not None and i < len(felter) else ""
 
         try:
-            r = (_tankning if slags == TANKNING else _ladning)(felt, fast or _plade(felt("nummerplade")), nu, omraade)
+            r = LAESERE[slags](felt, fast or _plade(felt("nummerplade")), nu, omraade)
         except RaekkeFejl as fejl:
             ud["fejl"].append({"linje": linje, "fejl": fejl.args[0], "vaerdi": str(fejl.args[1])[:60]})
             continue
@@ -266,7 +298,7 @@ def _faelles(felt: Callable[[str], str], plade: str, start: datetime) -> dict[st
     beloeb = laes_tal(felt("beloeb"))
     return {
         "plade": plade, "start": iso(start), "slut": "", "beloeb": beloeb if beloeb is not None and beloeb >= 0 else None,
-        "sted": felt("sted")[:200], "maaned": start.astimezone(DANSK_TID).strftime("%Y-%m"), "omraade": None,
+        "stand": laes_stand(felt("stand")), "sted": felt("sted")[:200], "maaned": start.astimezone(DANSK_TID).strftime("%Y-%m"), "omraade": None,
     }  # fmt: skip
 
 
@@ -308,6 +340,16 @@ def _ladning(felt: Callable[[str], str], plade: str, nu: datetime, omraade: str)
     return {**_faelles(felt, plade, start), "slut": iso(slut), "type": "el", "maengde": kwh, "omraade": eget, "co2": None}
 
 
+def _koersel(felt: Callable[[str], str], plade: str, nu: datetime, _omraade: str) -> dict[str, Any]:
+    f = _faelles(felt, plade, _start(felt, nu))
+    if felt("km") or not f["stand"]:
+        return {**f, "type": "km", "maengde": _maengde(felt, "km", 5000), "co2": 0}
+    return {**f, "type": "stand", "maengde": f["stand"], "co2": 0}
+
+
+LAESERE = {TANKNING: _tankning, LADNING: _ladning, KOERSEL: _koersel}
+
+
 def fordel_timer(start: datetime, slut: datetime, kwh: float) -> dict[int, float]:
     """kWh pr. hele time (timer siden 1970), jævnt over ladningen. Uden sluttid ligger alt i starttimen."""
     a, b = start.timestamp() / 3600, slut.timestamp() / 3600
@@ -327,12 +369,17 @@ CREATE TABLE IF NOT EXISTS filer(nr INTEGER PRIMARY KEY, navn TEXT NOT NULL, sla
 CREATE TABLE IF NOT EXISTS raekker(
   id TEXT PRIMARY KEY, plade TEXT NOT NULL, type TEXT NOT NULL, start TEXT NOT NULL, slut TEXT NOT NULL, maaned TEXT NOT NULL,
   maengde REAL NOT NULL, beloeb REAL, sted TEXT NOT NULL, omraade TEXT, co2 REAL,
-  tilstand TEXT NOT NULL);
+  tilstand TEXT NOT NULL, stand REAL);
 CREATE INDEX IF NOT EXISTS raekker_maaned ON raekker(maaned);
 -- Hvilke filer en række findes i. Den slettes først, når den sidste af dem fjernes.
 CREATE TABLE IF NOT EXISTS findes_i(raekke TEXT NOT NULL, fil INTEGER NOT NULL, PRIMARY KEY(raekke, fil)) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS elnet(omraade TEXT NOT NULL, time INTEGER NOT NULL, co2 REAL, andre REAL, hentet INTEGER NOT NULL, PRIMARY KEY(omraade, time)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS elnet(omraade TEXT NOT NULL, time INTEGER NOT NULL, co2 REAL, andre REAL, groen REAL, hentet INTEGER NOT NULL, PRIMARY KEY(omraade, time)) WITHOUT ROWID;
 """
+SKEMA += """
+CREATE TABLE IF NOT EXISTS biler(plade TEXT PRIMARY KEY, ejer TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS km_aar(plade TEXT NOT NULL, aar INTEGER NOT NULL, km REAL NOT NULL, PRIMARY KEY(plade, aar));
+"""
+UDGAVE = 2
 # tilstand: "ok", "venter" (CO2 mangler endnu), "foreloebig" (metan og lattergas er reserveværdien)
 # eller "ukendt" (uden for Danmark, eller Energinet har ikke tal for timen).
 
@@ -345,7 +392,7 @@ class Flaade:
         self._laas = threading.Lock()
         self.vaek = threading.Event()
         self._henter = False
-        self._halvt: tuple[Any, list[dict]] = (None, [])
+        self._halvt: tuple[Any, dict[str, list[dict]]] = (None, {})
 
     def _aabn(self) -> sqlite3.Connection:
         if not self._fil.exists():
@@ -355,7 +402,13 @@ class Flaade:
         db = sqlite3.connect(self._fil)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA secure_delete=ON")  # en fjernet fil skal også være væk fra disken
-        db.executescript(SKEMA)
+        if db.execute("PRAGMA user_version").fetchone()[0] < UDGAVE:
+            # Den første udgave havde hverken km-stand eller grøn strøm. Elnettets tal hentes bare igen.
+            db.execute("DROP TABLE IF EXISTS elnet")
+            db.executescript(SKEMA)
+            if "stand" not in [r["name"] for r in db.execute("PRAGMA table_info(raekker)")]:
+                db.execute("ALTER TABLE raekker ADD COLUMN stand REAL")
+            db.execute(f"PRAGMA user_version={UDGAVE}")
         return db
 
     def _koer(self, arbejde: Callable[[sqlite3.Connection], Any], skriver: bool = True) -> Any:
@@ -379,7 +432,8 @@ class Flaade:
         kendte = self._koer(lambda db: sum(1 for i in ids if db.execute("SELECT 1 FROM raekker WHERE id=?", (i,)).fetchone()), skriver=False) or 0
         summer: dict[str, float] = defaultdict(float)
         for r in raekker:
-            summer[r["type"]] += r["maengde"]
+            if r["type"] != "stand":
+                summer[r["type"]] += r["maengde"]
         return {
             **f, "fejl": f["fejl"][:50], "antalFejl": len(f["fejl"]), "antal": len(raekker), "kendte": kendte,
             "biler": len({r["plade"] for r in raekker}), "summer": {k: round(v, 1) for k, v in summer.items()},
@@ -401,10 +455,12 @@ class Flaade:
             for r in f["raekker"]:
                 tilstand = "ok" if r["co2"] is not None else "venter" if r["omraade"] else "ukendt"
                 nye += db.execute(
-                    "INSERT OR IGNORE INTO raekker(id, plade, type, start, slut, maaned, maengde, beloeb, sted, omraade, co2, tilstand) "
-                    "VALUES(:id, :plade, :type, :start, :slut, :maaned, :maengde, :beloeb, :sted, :omraade, :co2, :tilstand)",
+                    "INSERT OR IGNORE INTO raekker(id, plade, type, start, slut, maaned, maengde, beloeb, sted, omraade, co2, tilstand, stand) "
+                    "VALUES(:id, :plade, :type, :start, :slut, :maaned, :maengde, :beloeb, :sted, :omraade, :co2, :tilstand, :stand)",
                     {**r, "tilstand": tilstand},
                 ).rowcount
+                if r["stand"]:
+                    db.execute("UPDATE raekker SET stand=? WHERE id=? AND stand IS NULL", (r["stand"], r["id"]))
                 db.execute("INSERT OR IGNORE INTO findes_i VALUES(?,?)", (r["id"], nr))
             return nye
 
@@ -426,8 +482,33 @@ class Flaade:
             db.execute("DELETE FROM findes_i WHERE fil=?", (nr,))
             db.execute("DELETE FROM filer WHERE nr=?", (nr,))
             db.execute("DELETE FROM raekker WHERE id NOT IN (SELECT raekke FROM findes_i)")
+            for tabel in ("biler", "km_aar"):
+                db.execute(f"DELETE FROM {tabel} WHERE plade NOT IN (SELECT plade FROM raekker)")
 
         self._koer(slet)
+        return {"ok": True}
+
+    def ret_bil(self, d: Any) -> dict[str, Any]:
+        """{"plade", "ejer": "firma"|"privat"} eller {"plade", "aar", "km": tal eller null}."""
+        plade = d.get("plade") if isinstance(d, dict) else None
+        if not isinstance(plade, str):
+            raise FlaadeFejl("plade")
+        if "ejer" in d:
+            if d["ejer"] not in ("firma", "privat"):
+                raise FlaadeFejl("ejer")
+            sql, v = "INSERT OR REPLACE INTO biler(plade, ejer) VALUES(?,?)", (plade, d["ejer"])
+        else:
+            aar, km = d.get("aar"), d.get("km")
+            if not (type(aar) is int and 2000 <= aar <= 2100) or not (km is None or (type(km) in (int, float) and 0 < km <= 1_000_000)):
+                raise FlaadeFejl("km")
+            sql, v = ("DELETE FROM km_aar WHERE plade=? AND aar=?", (plade, aar)) if km is None else ("INSERT OR REPLACE INTO km_aar VALUES(?,?,?)", (plade, aar, km))
+
+        def gem(db: sqlite3.Connection) -> None:
+            if not db.execute("SELECT 1 FROM raekker WHERE plade=?", (plade,)).fetchone():
+                raise FlaadeFejl("plade")
+            db.execute(sql, v)
+
+        self._koer(gem)
         return {"ok": True}
 
     # --- Overblikket ---
@@ -438,33 +519,129 @@ class Flaade:
         def byg(db: sqlite3.Connection) -> dict[str, Any]:
             maaneder = [r[0] for r in db.execute("SELECT DISTINCT maaned FROM raekker ORDER BY 1 DESC")]
             valgt = periode if any(m.startswith(periode) for m in maaneder) and re.fullmatch(r"\d{4}(-\d{2})?", periode, re.A) else maaneder[0][:4] if maaneder else ""
+            ejere = {r["plade"]: r["ejer"] for r in db.execute("SELECT * FROM biler")}
+            egne_km = {r["plade"]: r["km"] for r in db.execute("SELECT * FROM km_aar WHERE aar=?", (int(valgt),))} if len(valgt) == 4 else {}
             biler: dict[str, dict[str, Any]] = {}
+            scope = {"1": 0.0, "2": 0.0, "3": 0.0}
             for r in db.execute(
                 "SELECT plade, type, tilstand, COUNT(*) antal, SUM(maengde) maengde, SUM(co2) co2, SUM(beloeb) beloeb, COUNT(beloeb) medBeloeb "
                 "FROM raekker WHERE substr(maaned, 1, ?)=? GROUP BY plade, type, tilstand",
                 (len(valgt), valgt),
             ):
-                b = biler.setdefault(r["plade"], {"plade": r["plade"], "kwh": 0, "diesel": 0, "benzin": 0, "co2": 0, "beloeb": 0, "medBeloeb": 0, "antal": 0, "venter": 0, "ukendt": 0, "foreloebig": 0})
+                b = biler.setdefault(r["plade"], {"plade": r["plade"], "ejer": ejere.get(r["plade"], "firma"), **dict.fromkeys(SUMMER, 0)})
+                if r["type"] == "stand":
+                    continue
                 b["kwh" if r["type"] == "el" else r["type"]] += r["maengde"]
+                if r["type"] == "km":
+                    continue
                 b["co2"] += r["co2"] or 0
                 b["beloeb"] += r["beloeb"] or 0
                 b["medBeloeb"] += r["medBeloeb"]
                 b["antal"] += r["antal"]
                 if r["tilstand"] != "ok":
                     b[r["tilstand"]] += r["antal"]
+                # GHG-protokollen: firmabiler er scope 1 og 2, medarbejdernes egne biler scope 3, kategori 6.
+                scope["3" if b["ejer"] == "privat" else "2" if r["type"] == "el" else "1"] += r["co2"] or 0
+            sprunget = self._km(db, biler, valgt, egne_km)
             alle = sorted(biler.values(), key=lambda b: (-b["co2"], b["plade"]))
-            felter = [k for k in alle[0] if k != "plade"] if alle else []
-            ialt = {k: round(sum(b[k] for b in alle), 3) for k in felter}
+            ialt = {k: round(sum(b[k] or 0 for b in alle), 3) for k in SUMMER}
             for b in alle:
-                b.update({k: round(b[k], 3) for k in felter})
+                b.update({k: round(b[k], 3) for k in SUMMER if b[k] is not None})
+                b["egneKm"] = egne_km.get(b["plade"])
             filer = [dict(r) for r in db.execute("SELECT nr, navn, slags, tid, (SELECT COUNT(*) FROM findes_i WHERE fil=nr) antal FROM filer ORDER BY nr DESC")]
-            return {"periode": valgt, "maaneder": maaneder, "biler": alle, "ialt": ialt, "filer": filer}
+            return {
+                "periode": valgt, "maaneder": maaneder, "biler": alle, "ialt": ialt, "filer": filer, "scope": {k: round(v, 3) for k, v in scope.items()},
+                "sprunget": sprunget, "udvikling": self._udvikling(db, valgt, maaneder), "groen": self._groen(db, valgt),
+            }  # fmt: skip
 
         tomt = {"periode": "", "maaneder": [], "biler": [], "ialt": {}, "filer": []}
         pause = self._lager.pause_til
         return {**(self._koer(byg, skriver=False) or tomt), "henter": self._henter, "pause": bool(pause and pause > self._ur()), "faktor": FAKTOR}
 
-    # --- Elnettets CO2 time for time ---
+    @staticmethod
+    def _km(db: sqlite3.Connection, biler: dict[str, dict[str, Any]], periode: str, egne: dict[str, float]) -> int:
+        """Sætter km på bilerne: det skrevne tal, ellers turene, ellers km-standene. Giver antal km-stande, der ikke passer."""
+        stande: dict[str, list[tuple[str, str, float]]] = defaultdict(list)
+        for r in db.execute("SELECT plade, start, maaned, stand FROM raekker WHERE stand IS NOT NULL ORDER BY plade, start, stand"):
+            if r["plade"] in biler:
+                stande[r["plade"]].append((r["start"], r["maaned"], r["stand"]))
+        sprunget = 0
+        for plade, b in biler.items():
+            gode = gode_stande(stande[plade])
+            sprunget += len(stande[plade]) - len(gode)
+            if plade in egne:
+                b["km"] = egne[plade]
+            elif not b["km"]:
+                foer = [s for _, m, s in gode if m[: len(periode)] < periode]
+                i = [s for _, m, s in gode if m.startswith(periode)]
+                fra = foer[-1:] or i[:1]
+                b["km"] = (i[-1] - fra[0]) or None if i else None
+        return sprunget
+
+    @staticmethod
+    def _udvikling(db: sqlite3.Connection, periode: str, maaneder: list[str]) -> list[dict[str, Any]]:
+        """Året måned for måned, eller de 12 måneder til og med den valgte."""
+        if not maaneder:
+            return []
+        aar, m = int(periode[:4]), int(periode[5:] or 12)
+        ud = {}
+        for i in range(aar * 12 + m - 12, aar * 12 + m):
+            n = f"{i // 12:04}-{i % 12 + 1:02}"
+            ud[n] = {"maaned": n, "kwh": 0.0, "diesel": 0.0, "benzin": 0.0, "co2": {"el": 0.0, "diesel": 0.0, "benzin": 0.0}, "mangler": 0}
+        for r in db.execute(
+            "SELECT maaned, type, SUM(maengde) maengde, SUM(co2) co2, SUM(co2 IS NULL) mangler FROM raekker "
+            "WHERE maaned BETWEEN ? AND ? AND type IN ('el','diesel','benzin') GROUP BY maaned, type",
+            (min(ud), max(ud)),
+        ):
+            x = ud[r["maaned"]]
+            x["kwh" if r["type"] == "el" else r["type"]] = round(r["maengde"], 1)
+            x["co2"][r["type"]] = round(r["co2"] or 0, 2)
+            x["mangler"] += r["mangler"]
+        return list(ud.values())
+
+    @staticmethod
+    def _groen(db: sqlite3.Connection, periode: str) -> Optional[dict[str, Any]]:
+        """Hvor meget af ladningen vedvarende energi dækkede i samme time og landsdel."""
+        ve: dict[tuple[str, int], float] = {}
+        doegnet: dict[tuple[str, str], list[float]] = defaultdict(list)
+        dansk: dict[int, datetime] = {}
+
+        def tid(t: int) -> datetime:
+            if t not in dansk:
+                dansk[t] = datetime.fromtimestamp(t * 3600, DANSK_TID)
+            return dansk[t]
+
+        graenser = db.execute("SELECT MIN(start), MAX(slut) FROM raekker WHERE type='el' AND substr(maaned, 1, ?)=?", (len(periode), periode)).fetchone()
+        if not graenser[0]:
+            return None
+        fra, til = (int(laes_utc(g).timestamp()) // 3600 for g in graenser)
+        for r in db.execute("SELECT omraade, time, groen FROM elnet WHERE groen IS NOT NULL AND time BETWEEN ? AND ?", (fra - 25, til + 25)):
+            ve[r["omraade"], r["time"]] = r["groen"]
+            doegnet[r["omraade"], tid(r["time"]).date().isoformat()].append(r["groen"])
+        klokken = [[0.0, 0.0] for _ in range(24)]
+        doegn: dict[tuple[str, str], float] = defaultdict(float)
+        uden = 0.0
+        for r in db.execute("SELECT start, slut, maengde, omraade FROM raekker WHERE type='el' AND substr(maaned, 1, ?)=?", (len(periode), periode)):
+            for t, kwh in fordel_timer(laes_utc(r["start"]), laes_utc(r["slut"]), r["maengde"]).items():
+                if (andel := ve.get((r["omraade"], t))) is None:
+                    uden += kwh
+                    continue
+                k = klokken[tid(t).hour]
+                k[0] += kwh
+                k[1] += kwh * andel
+                doegn[r["omraade"], tid(t).date().isoformat()] += kwh
+        kwh = sum(k[0] for k in klokken)
+        if not kwh:
+            return {"kwh": 0, "uden": round(uden, 1)}
+        nettet = [a for d in doegn for a in doegnet[d]]
+        bedste = sum(v * sum(top) / len(top) for d, v in doegn.items() for top in [sorted(doegnet[d])[-4:]])
+        return {
+            "kwh": round(kwh, 1), "uden": round(uden, 1), "andel": round(sum(k[1] for k in klokken) / kwh, 4),
+            "nettet": round(sum(nettet) / len(nettet), 4), "bedste": round(bedste / kwh, 4),
+            "timer": [{"kwh": round(a, 1), "groen": round(b, 1)} for a, b in klokken],
+        }  # fmt: skip
+
+    # --- Elnettets tal time for time ---
 
     def _mangler(self, db: sqlite3.Connection) -> list[tuple[int, int, set[str]]]:
         """Stykker af højst et halvt år, der skal hentes: (første time, sidste time, områder)."""
@@ -477,13 +654,17 @@ class Flaade:
                 return False
             if not (h := har.get((omraade, t))):
                 return True
+            if not h["hentet"]:
+                return True
+            if h["hentet"] < 0:  # et af kaldene mislykkedes
+                return nu + h["hentet"] > 3000
             if h["co2"] is None:  # kan stadig nå at komme for de seneste dage
                 return denne - t < 72 and nu - h["hentet"] > 3000
             # Efter to måneder kommer der ikke flere tal for timen.
-            return h["andre"] is None and denne - t < 60 * 24 and nu - h["hentet"] > 86400
+            return (h["andre"] is None or h["groen"] is None) and denne - t < 60 * 24 and nu - h["hentet"] > 86400
 
         timer = set()
-        for r in db.execute("SELECT omraade, start, slut FROM raekker WHERE omraade IS NOT NULL AND tilstand IN ('venter','foreloebig')"):
+        for r in db.execute("SELECT omraade, start, slut FROM raekker WHERE omraade IS NOT NULL"):
             timer |= {(t, r["omraade"]) for t in fordel_timer(laes_utc(r["start"]), laes_utc(r["slut"]), 1) if skal(r["omraade"], t)}
         ud: list[tuple[int, int, set[str]]] = []
         for t, omraade in sorted(timer):
@@ -494,39 +675,63 @@ class Flaade:
         return ud
 
     async def _hent(self, foerste: int, sidste: int, omraader: set[str]) -> None:
-        # Få, store kald: Energinet beder hurtigt om en pause ved mange.
+        # Få, store kald: Energinet beder hurtigt om en pause ved mange. Et døgn til hver side,
+        # så grøn strøm kan sammenlignes med hele døgnet.
+        foerste, sidste = foerste - 24, min(sidste + 24, int(self._ur().timestamp()) // 3600 - 1)
         fra, til = (datetime.fromtimestamp(t * 3600, UTC) for t in (foerste, sidste + 1))
         filt = {"PriceArea": sorted(omraader)}
         co2: dict[tuple[str, int], list[float]] = defaultdict(list)
-        # Beder Energinet om en pause mellem de to kald, skal det første ikke hentes igen.
+        # Beder Energinet om en pause mellem kaldene, skal de første ikke hentes igen.
         stykke = (foerste, sidste, sorted(omraader))
         if self._halvt[0] != stykke:
-            self._halvt = (stykke, await hent_raekker(self._http, "CO2Emis", fra, til, filter_=filt, columns="Minutes5UTC,PriceArea,CO2Emission", limit="0"))
-        for r in self._halvt[1]:
+            self._halvt = (stykke, {})
+
+        async def raekker(datasaet: str, columns: str, **mere: list[str]) -> list[dict]:
+            gemt = self._halvt[1]
+            if datasaet not in gemt:
+                gemt[datasaet] = await hent_raekker(self._http, datasaet, fra, til, filter_={**filt, **mere}, columns=columns, limit="0")
+            return gemt[datasaet]
+
+        for r in await raekker("CO2Emis", "Minutes5UTC,PriceArea,CO2Emission"):
             if r.get("CO2Emission") is not None:
                 co2[r["PriceArea"], int(laes_utc(r["Minutes5UTC"]).timestamp()) // 3600].append(float(r["CO2Emission"]))
+        # Først CO2, så metan og lattergas, så grøn strøm. Det, der er hentet, gemmes, også når resten må vente.
+        fejlede, pause = False, None
         andre: dict[tuple[str, int], tuple[int, float]] = {}
+        groen: dict[tuple[str, int], dict[int, float]] = defaultdict(lambda: defaultdict(float))
         try:
-            for r in await hent_raekker(
-                self._http, "DeclarationGridEmission", fra, til, filter_={**filt, "FuelAllocationMethod": ["125%"]},
-                columns="HourUTC,PriceArea,Version,CH4PerkWh,N2OPerkWh", limit="0",
-            ):  # fmt: skip
+            for r in await raekker("DeclarationGridEmission", "HourUTC,PriceArea,Version,CH4PerkWh,N2OPerkWh", FuelAllocationMethod=["125%"]):
                 if r.get("CH4PerkWh") is None or r.get("N2OPerkWh") is None:
                     continue
                 n, rang = (r["PriceArea"], int(laes_utc(r["HourUTC"]).timestamp()) // 3600), VERSION.get(r.get("Version"), 0)
                 if n not in andre or rang > andre[n][0]:
                     andre[n] = (rang, round((r["CH4PerkWh"] * GWP_CH4 + r["N2OPerkWh"] * GWP_N2O) / 1000, 3))
-        except EnerginetPause:
-            raise
+        except EnerginetPause as fejl:
+            pause = fejl
         except EnerginetFejl:
-            pass  # CO2 alene er det meste; reserven bruges, til tallene kan hentes
-        self._halvt = (None, [])
-        nu = int(self._ur().timestamp())
+            fejlede = True
+        try:
+            for r in [] if pause else await raekker("DeclarationGridmix", "HourUTC,PriceArea,Version,SharePPM", ReportGrpCode=VEDVARENDE):
+                groen[r["PriceArea"], int(laes_utc(r["HourUTC"]).timestamp()) // 3600][VERSION.get(r.get("Version"), 0)] += (r.get("SharePPM") or 0) / 1e6
+        except EnerginetPause as fejl:
+            pause = fejl
+        except EnerginetFejl:
+            fejlede = True
+        if not pause:
+            self._halvt = (None, {})
+        # hentet: 0 er halvt hentet, og et negativt tal er et kald, der mislykkedes.
+        nu = 0 if pause else int(self._ur().timestamp()) * (-1 if fejlede else 1)
         nye = [
-            (o, t, sum(c) / len(c) if (c := co2.get((o, t))) else None, andre[o, t][1] if (o, t) in andre else None, nu)
+            (o, t, sum(c) / len(c) if (c := co2.get((o, t))) else None, andre[o, t][1] if (o, t) in andre else None, min(groen[o, t][max(groen[o, t])], 1) if (o, t) in groen else None, nu)
             for o in sorted(omraader) for t in range(foerste, sidste + 1)
         ]  # fmt: skip
-        self._koer(lambda db: db.executemany("INSERT OR REPLACE INTO elnet VALUES(?,?,?,?,?)", nye))
+        self._koer(lambda db: db.executemany(
+            "INSERT INTO elnet(omraade, time, co2, andre, groen, hentet) VALUES(?,?,?,?,?,?) ON CONFLICT DO UPDATE SET hentet=excluded.hentet, "
+            "co2=COALESCE(excluded.co2, co2), andre=COALESCE(excluded.andre, andre), groen=COALESCE(excluded.groen, groen)",
+            nye,
+        ))  # fmt: skip
+        if pause:
+            raise pause
 
     def _regn(self, db: sqlite3.Connection) -> int:
         """CO2 for de ladninger, der har fået deres timer. Giver, hvor mange der stadig mangler noget."""
@@ -557,7 +762,7 @@ class Flaade:
             if tilstand != "venter":
                 rettet.append((None if tilstand == "ukendt" else round(gram / 1000, 6), tilstand, r["id"]))
         db.executemany("UPDATE raekker SET co2=?, tilstand=? WHERE id=?", rettet)
-        return rest
+        return rest or db.execute("SELECT COUNT(*) FROM elnet WHERE hentet <= 0 OR (groen IS NULL AND time > ?)", (denne - 60 * 24,)).fetchone()[0]
 
     async def hent_et(self) -> Optional[float]:
         """Hent ét stykke, og regn. Giver sekunder til næste forsøg, eller None, når intet mangler."""
@@ -569,6 +774,7 @@ class Flaade:
             try:
                 await self._hent(*stykke)
             except EnerginetPause as fejl:
+                self._koer(self._regn, skriver=False)
                 self._lager.pause_til = nu + timedelta(seconds=fejl.sekunder) + PAUSE_LUFT
                 return fejl.sekunder + PAUSE_LUFT.total_seconds()
             except (EnerginetFejl, KeyError, TypeError, ValueError) as fejl:

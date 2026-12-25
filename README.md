@@ -148,10 +148,12 @@ Lige efter starten kan nogle kort mangle tal i et minut, fordi Energinet begræn
 
 ![Flådens side med opdigtede biler](docs/billeder/flaade.png)
 
-Tryk på **Flåde** på siden, og vælg en CSV-fil fra tankkortet eller ladeoperatøren. Du får kWh, liter og CO₂ pr. bil for hvert år og hver måned.
+Tryk på **Flåde** på siden, og vælg en CSV-fil fra tankkortet, ladeoperatøren eller kørebogen. Du får kWh, liter, km og CO₂ pr. bil for hvert år og hver måned, udviklingen over 12 måneder, scope 1, 2 og 3, og hvor meget af strømmen der var grøn, da bilerne ladede.
 
-- **Tankninger** skal have dato, nummerplade, brændstof og liter. **Ladninger** skal have dato, nummerplade og kWh, og gerne sluttid og adresse. Rækkefølgen er ligegyldig, og hedder kolonnerne noget andet, vælger du dem selv på siden.
+- **Tankninger** skal have dato, nummerplade, brændstof og liter. **Ladninger** skal have dato, nummerplade og kWh, og gerne sluttid og adresse. **Kørsel** skal have dato, nummerplade og km eller km-stand. Km-stand kan også stå i de andre filer. Rækkefølgen er ligegyldig, og hedder kolonnerne noget andet, vælger du dem selv på siden.
 - Ladninger regnes med elnettets CO₂ i de timer, bilen ladede. Postnummeret i adressen afgør, om det er vest eller øst for Storebælt.
+- Under **Ejer og km** vælger du firmabil eller medarbejderens egen, og du kan selv skrive årets km. Firmabiler er scope 1 og 2, medarbejdernes egne biler scope 3.
+- Første gang kan tallene for elnettet tage et par minutter, fordi Energinet beder om pauser.
 - Den samme række i to filer tælles kun én gang.
 - Siden kan kun åbnes på den computer, programmet kører på, også med `--netvaerk`. Nummerplader og ladetider kan være personoplysninger og ligger ukrypteret i `.energimoduler/flaade.db`, så brug kun en computer, som kun de rette har adgang til.
 
@@ -217,6 +219,6 @@ A small program shows the same cards in the browser on your own computer or a Ra
 
 Add `--netvaerk` to open the page from phones and screens on your own network. There is no password, so anyone on the network can see and change the figures. Do not open the port to the internet. Your figures are stored in the folder `.energimoduler` in your home folder. The cards about charges and your home need a script that sends the meter reading; the commands are in the Danish section above and under **Settings** on the page.
 
-**Fleet:** click **Fleet** on the page and choose a CSV file with refuelling (date, number plate, fuel, litres) or charging (date, number plate, kWh, preferably end time and address). You get kWh, litres and CO₂ per car for each year and month. Charging uses the grid's CO₂ in the hours the car charged. The page can only be opened on the computer running the program, and the data stay there, unencrypted, in `.energimoduler/flaade.db`.
+**Fleet:** click **Fleet** on the page and choose a CSV file with refuelling (date, number plate, fuel, litres) or charging (date, number plate, kWh, preferably end time and address) or driving (date, number plate, km or odometer). You get kWh, litres, km and CO₂ per car for each year and month, a 12-month trend, scope 1, 2 and 3, and how much of the power was green when the cars charged. Set company or employee-owned under **Owner and km**. Charging uses the grid's CO₂ in the hours the car charged. The page can only be opened on the computer running the program, and the data stay there, unencrypted, in `.energimoduler/flaade.db`.
 
 Source: [Energinet, Energi Data Service](https://www.energidataservice.dk), CC BY 4.0. This project is not affiliated with Energinet. Code: MIT.
