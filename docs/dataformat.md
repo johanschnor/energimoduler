@@ -62,6 +62,17 @@ De to bilkort får deres eget format fra ladeloggen (`ladelog.py` og `bil.py`):
 - Måned og år følger dansk tid og ladningens start.
 - Fejl: `{ "fejl": "ingen_bil" }`.
 
+## Ladninger til flåden
+
+`GET /api/energimoduler/ladninger` i Home Assistant, med en adgangsnøgle. Kun afsluttede ladninger er med, for alle biler og områder.
+
+```json
+{"format": 1, "biler": [{"id": "01J…", "navn": "Tesla", "omraade": "DK1", "ladninger": [
+  {"start": "2026-12-01T19:10:00Z", "slut": "2026-12-01T23:40:00Z", "kwh": 31.5, "sted": "hjemme"}]}]}
+```
+
+`sted` er `hjemme`, `ude` eller `ukendt`.
+
 ## Husstanden
 
 Kortene `husstand` og `aftryk` får det samme fra `husstand.py`:

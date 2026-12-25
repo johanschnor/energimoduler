@@ -10,7 +10,7 @@ let fil = null; // { navn, tekst, omraade, slags?, kolonner?, plade? }
 let data = null;
 let periode = "";
 let visMaal = "co2";
-const aaben = { alle: false, forklar: false, groen: false, ret: false };
+const aaben = { alle: false, forklar: false, groen: false, ret: false, ha: false };
 let ur = 0;
 const t = (da, en) => (sprog === "da" ? da : en);
 const tal = (v, d = 0) => new Intl.NumberFormat(sprog === "da" ? "da-DK" : "en-GB", { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
@@ -39,6 +39,10 @@ const fejltekst = (f) => ({
   for_mange: t(`Filen har ${tal(f.antal || 0)} rækker. Der kan være ${tal(f.maks || 0)} i én fil, så del den op.`, `The file has ${tal(f.antal || 0)} rows. One file can hold ${tal(f.maks || 0)}, so split it.`),
   laengde: t("Filen er for stor. Del den op i kortere perioder.", "The file is too large. Split it into shorter periods."),
   plade: t("Nummerpladen skal have 2-10 bogstaver og tal.", "The number plate must have 2-10 letters and digits."),
+  ha_adresse: t("Adressen kan ikke bruges. Uden for dit eget netværk skal den begynde med https.", "The address cannot be used. Outside your own network it must start with https."),
+  ha_noegle: t("Home Assistant afviser adgangsnøglen.", "Home Assistant rejects the access token."),
+  ha_gammel: t("Home Assistant svarer, men mangler Energimoduler 0.6.0 eller nyere.", "Home Assistant answers but lacks Energimoduler 0.6.0 or later."),
+  ha_svar: t("Der kommer ikke et brugbart svar fra den adresse. Er Home Assistant tændt?", "No usable answer from that address. Is Home Assistant running?"),
   ingen_raekker: t("Filen har ingen rækker, der kan bruges.", "The file has no usable rows."),
   nede: t("Siden kan ikke få fat i programmet. Er det stoppet?", "The page cannot reach the program. Has it stopped?"),
 }[f.fejl] || t("Det lykkedes ikke. Prøv igen.", "That did not work. Try again."));
@@ -55,7 +59,8 @@ const raekkefejl = (f) => {
 function tegnImport(p = null, besked = "") {
   if (!fil) {
     $("import").innerHTML = `<div class="linje"><label class="knap fyldt" for="valg">${t("Vælg CSV-fil", "Choose CSV file")}</label><input type="file" id="valg" accept=".csv,.txt,text/csv" style="position:absolute;opacity:0;width:1px;height:1px">
-      <span class="note">${t("Tankninger, ladninger eller kørsel", "Refuelling, charging or driving")}</span></div><p id="fejl" role="alert">${esc(besked)}</p>`;
+      <span class="note">${t("Tankninger, ladninger eller kørsel", "Refuelling, charging or driving")}</span><button type="button" class="knap" id="haAabn" aria-expanded="${aaben.ha}">Home Assistant</button></div><p id="fejl" role="alert">${esc(besked)}</p>`;
+    $("haAabn").onclick = () => { aaben.ha = !aaben.ha; $("haAabn").setAttribute("aria-expanded", aaben.ha); tegnHa(); };
     $("valg").onchange = (e) => e.target.files[0] && vaelg(e.target.files[0]);
     return;
   }
@@ -130,6 +135,35 @@ async function proev(foer) {
     fil = null;
     tegnImport(null, fejltekst(fejl));
   }
+}
+
+// --- Home Assistant ---
+
+function tegnHa(besked = "") {
+  const h = data?.ha;
+  // Mangler en bil sin nummerplade, eller svarer Home Assistant ikke, skal det ses uden at lede efter det.
+  const vis = aaben.ha || (h && (h.fejl || h.biler.some((b) => !b.plade)));
+  $("ha").hidden = !vis;
+  if (!vis) return;
+  const klokken = (iso) => new Date(iso).toLocaleString(sprog === "da" ? "da-DK" : "en-GB", { timeZone: "Europe/Copenhagen", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const form = `<form id="haForm" novalidate><div class="felter"><label>${t("Adresse", "Address")}<input type="text" name="adresse" autocomplete="off" placeholder="homeassistant.local:8123" value="${esc(h?.adresse || "")}"></label>
+    <label>${t("Adgangsnøgle", "Access token")}<input type="password" name="noegle" autocomplete="off"></label></div><button class="knap fyldt">${t("Forbind", "Connect")}</button></form>`;
+  $("ha").innerHTML = `<h2>Home Assistant</h2>${h && !h.fejl ? `<p>${t("Hentet", "Fetched")} ${klokken(h.hentet)}. ${t("Nye ladninger kommer hver halve time.", "New charges arrive every half hour.")}</p>` : ""}
+    ${h?.fejl ? `<p>${esc(fejltekst(h))}</p>` : ""}
+    ${h && !h.biler.length ? `<p>${t("Der er ingen biler i Energimoduler på din Home Assistant endnu.", "There are no cars in Energimoduler on your Home Assistant yet.")}</p>` : ""}
+    ${h?.biler.length ? `<div class="felter">${h.biler.map((b) => `<label>${t("Nummerplade", "Number plate")}, ${esc(b.navn)}<input type="text" data-ha="${esc(b.id)}" autocomplete="off" value="${esc(b.plade || "")}"></label>`).join("")}</div><p>${t("Biler uden nummerplade er ikke med i flåden.", "Cars without a number plate are not included in the fleet.")}</p>` : ""}
+    ${!h || h.fejl ? `${form}<p>${t("Kræver Energimoduler 0.6.0 med mindst én bil. Lav nøglen i Home Assistant under din profil, Sikkerhed, Langtidsholdbare adgangstokens. Den gemmes ukrypteret på denne computer, så brug helst en bruger uden administratorrettigheder.", "Needs Energimoduler 0.6.0 with at least one car. Make the token in Home Assistant under your profile, Security, Long-lived access tokens. It is stored unencrypted on this computer, so preferably use a user without administrator rights.")}</p>` : ""}
+    <p id="haFejl" role="alert">${esc(besked)}</p>`;
+  if ($("haForm")) $("haForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    const knap = e.target.querySelector("button");
+    knap.disabled = true;
+    try { await kald("api/flaade/ha", f); aaben.ha = true; await hent(); tegnHa(); } catch (fejl) { $("haFejl").textContent = fejltekst(fejl); knap.disabled = false; }
+  };
+  for (const i of $("ha").querySelectorAll("[data-ha]")) i.onchange = async () => {
+    try { await kald("api/flaade/ha/biler", { id: i.dataset.ha, plade: i.value }); $("haFejl").textContent = ""; aaben.ha = true; setTimeout(hent, 800); } catch (fejl) { $("haFejl").textContent = fejltekst(fejl); }
+  };
 }
 
 // --- Overblikket ---
@@ -223,7 +257,7 @@ function tegn() {
   <section class="boks"><div class="linje hoved"><h2>${tal(biler.length)} ${biler.length === 1 ? t("bil", "car") : t("biler", "cars")}</h2><button type="button" class="knap" id="ret2" aria-pressed="${aaben.ret}">${aaben.ret ? t("Færdig", "Done") : t("Ejer og km", "Owner and km")}</button></div>${tegnBiler()}
     <p id="bilfejl" role="alert"></p>${biler.length > VIS && !aaben.ret ? fold("flere", aaben.alle ? t("Vis færre", "Show fewer") : `${t("Vis alle", "Show all")} ${tal(biler.length)}`, aaben.alle) : ""}</section>
   ${ialt.antal ? tegnUdvikling() : ""}${tegnGroen()}
-  <section class="boks"><h2>${t("Filer", "Files")}</h2><div class="rul"><table><tbody>${filer.map((f) => `<tr><td class="navn">${esc(f.navn)}<br><span class="note">${tal(f.antal)} ${{ ladning: t("ladninger", "charges"), tankning: t("tankninger", "refuellings"), koersel: t("rækker med kørsel", "rows of driving") }[f.slags]}, ${dato(f.tid)}</span></td><td><button type="button" class="knap" data-fil="${f.nr}">${t("Fjern", "Remove")}</button></td></tr>`).join("")}</tbody></table></div>
+  <section class="boks"><h2>${t("Filer", "Files")}</h2><div class="rul"><table><tbody>${filer.map((f) => `<tr><td class="navn">${esc(f.navn)}<br><span class="note">${tal(f.antal)} ${{ ladning: t("ladninger", "charges"), tankning: t("tankninger", "refuellings"), koersel: t("rækker med kørsel", "rows of driving"), ha: t("ladninger", "charges") }[f.slags]}, ${dato(f.tid)}</span></td><td><button type="button" class="knap" data-fil="${f.nr}">${t("Fjern", "Remove")}</button></td></tr>`).join("")}</tbody></table></div>
     <p>${t("Alt gemmes kun på denne computer.", "Everything is stored on this computer only.")}</p></section>`;
   $("periode").value = data.periode;
   $("periode").onchange = (e) => { periode = e.target.value; aaben.alle = false; hent().then(() => $("periode")?.focus()); };
@@ -263,6 +297,7 @@ async function hent() {
     // Og aldrig, mens ejer og km bliver rettet.
     const nyt = JSON.stringify(ny) !== JSON.stringify(data);
     data = ny;
+    if (nyt && !$("ha").contains(document.activeElement)) tegnHa();
     if (nyt && !(aaben.ret && $("overblik").contains(document.activeElement))) tegn();
   } catch (fejl) { if (!fil) tegnImport(null, fejltekst(fejl)); }
   ur = setTimeout(hent, data?.ialt.venter || (data?.henter && data.groen) ? 2500 : 60000);

@@ -384,7 +384,13 @@ SKEMA += """
 CREATE TABLE IF NOT EXISTS biler(plade TEXT PRIMARY KEY, ejer TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS km_aar(plade TEXT NOT NULL, aar INTEGER NOT NULL, km REAL NOT NULL, PRIMARY KEY(plade, aar));
 """
-UDGAVE = 2
+SKEMA += """
+CREATE TABLE IF NOT EXISTS ha(nr INTEGER PRIMARY KEY, adresse TEXT NOT NULL, noegle TEXT NOT NULL, hentet TEXT, fejl TEXT);
+CREATE TABLE IF NOT EXISTS ha_biler(id TEXT PRIMARY KEY, navn TEXT NOT NULL, plade TEXT);
+CREATE INDEX IF NOT EXISTS raekker_plade ON raekker(plade, type);
+"""
+UDGAVE = 3
+HA_HVERT = 1800
 # tilstand: "ok", "venter" (CO2 mangler endnu), "foreloebig" (metan og lattergas er reserveværdien)
 # eller "ukendt" (uden for Danmark, eller Energinet har ikke tal for timen).
 
@@ -392,9 +398,11 @@ UDGAVE = 2
 class Flaade:
     """Flådens rækker i én fil. Hver metode åbner selv filen, så den kan bruges fra alle tråde."""
 
-    def __init__(self, fil: Path, http: Any, lager: Any, net: threading.Lock, ur: Callable[[], datetime]) -> None:
+    def __init__(self, fil: Path, http: Any, lager: Any, net: threading.Lock, ur: Callable[[], datetime], ha: Callable[[str, str], Any]) -> None:
         self._fil, self._http, self._lager, self._net, self._ur = fil, http, lager, net, ur
         self._laas = threading.Lock()
+        self._ha = ha
+        self._ha_naeste: Optional[datetime] = None
         self.vaek = threading.Event()
         self._henter = False
         self._halvt: tuple[Any, dict[str, list[dict]]] = (None, {})
@@ -407,9 +415,9 @@ class Flaade:
         db = sqlite3.connect(self._fil)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA secure_delete=ON")  # en fjernet fil skal også være væk fra disken
-        if db.execute("PRAGMA user_version").fetchone()[0] < UDGAVE:
-            # Den første udgave havde hverken km-stand eller grøn strøm. Elnettets tal hentes bare igen.
-            db.execute("DROP TABLE IF EXISTS elnet")
+        if (udgave := db.execute("PRAGMA user_version").fetchone()[0]) < UDGAVE:
+            if udgave < 2:  # hverken km-stand eller grøn strøm. Elnettets tal hentes bare igen.
+                db.execute("DROP TABLE IF EXISTS elnet")
             db.executescript(SKEMA)
             if "stand" not in [r["name"] for r in db.execute("PRAGMA table_info(raekker)")]:
                 db.execute("ALTER TABLE raekker ADD COLUMN stand REAL")
@@ -467,6 +475,7 @@ class Flaade:
                 if r["stand"]:
                     db.execute("UPDATE raekker SET stand=? WHERE id=? AND stand IS NULL", (r["stand"], r["id"]))
                 db.execute("INSERT OR IGNORE INTO findes_i VALUES(?,?)", (r["id"], nr))
+            self._uden_dobbelte(db)
             return nye
 
         nye = self._koer(gem)
@@ -486,11 +495,16 @@ class Flaade:
         def slet(db: sqlite3.Connection) -> None:
             db.execute("DELETE FROM findes_i WHERE fil=?", (nr,))
             db.execute("DELETE FROM filer WHERE nr=?", (nr,))
+            if db.execute("DELETE FROM ha WHERE nr=?", (nr,)).rowcount:
+                db.execute("DELETE FROM ha_biler")
             db.execute("DELETE FROM raekker WHERE id NOT IN (SELECT raekke FROM findes_i)")
             for tabel in ("biler", "km_aar"):
                 db.execute(f"DELETE FROM {tabel} WHERE plade NOT IN (SELECT plade FROM raekker)")
 
         self._koer(slet)
+        # Ladninger, der stod i filen og også er i Home Assistant, skal med igen.
+        self._ha_naeste = None
+        self.vaek.set()
         return {"ok": True}
 
     def ret_bil(self, d: Any) -> dict[str, Any]:
@@ -515,6 +529,112 @@ class Flaade:
 
         self._koer(gem)
         return {"ok": True}
+
+    # --- Home Assistant ---
+
+    def forbind_ha(self, d: Any) -> dict[str, Any]:
+        """{"adresse", "noegle"}. Gemmes kun, når den svarer."""
+        adresse, noegle = (d.get(k) if isinstance(d, dict) else None for k in ("adresse", "noegle"))
+        if not isinstance(adresse, str) or not 0 < len(adresse.strip()) <= 300:
+            raise FlaadeFejl("ha_adresse")
+        if not isinstance(noegle, str) or not re.fullmatch(r"[\x21-\x7e]{10,2000}", noegle.strip()):
+            raise FlaadeFejl("ha_noegle")
+        adresse, noegle = adresse.strip(), noegle.strip()
+        svar = self._ha(adresse, noegle)
+
+        def gem(db: sqlite3.Connection) -> None:
+            if gammel := db.execute("SELECT nr FROM ha").fetchone():
+                db.execute("UPDATE ha SET adresse=?, noegle=?", (adresse, noegle))
+                nr = gammel["nr"]
+            else:
+                nr = db.execute("INSERT INTO filer(navn, slags, tid) VALUES('Home Assistant', 'ha', ?)", (iso(self._ur()),)).lastrowid
+                db.execute("INSERT INTO ha(nr, adresse, noegle) VALUES(?,?,?)", (nr, adresse, noegle))
+            self._ha_gem(db, svar)
+
+        self._koer(gem)
+        self.vaek.set()
+        return {"ok": True}
+
+    def ha_biler(self, d: Any) -> dict[str, Any]:
+        """{"id", "plade"}: hvilken nummerplade en bil i Home Assistant har. En tom plade tager bilen ud af flåden."""
+        bil, raa = (d.get(k) if isinstance(d, dict) else None for k in ("id", "plade"))
+        if not isinstance(bil, str) or not isinstance(raa, str):
+            raise FlaadeFejl("plade")
+        try:
+            plade = _plade(raa) if raa.strip() else None
+        except RaekkeFejl:
+            raise FlaadeFejl("plade") from None
+
+        def gem(db: sqlite3.Connection) -> None:
+            if not db.execute("UPDATE ha_biler SET plade=? WHERE id=?", (plade, bil)).rowcount:
+                raise FlaadeFejl("plade")
+            foran = f"ha:{bil}:"
+            if plade:
+                db.execute("UPDATE raekker SET plade=? WHERE substr(id, 1, ?)=?", (plade, len(foran), foran))
+            else:
+                db.execute("DELETE FROM raekker WHERE substr(id, 1, ?)=?", (len(foran), foran))
+            self._uden_dobbelte(db)
+
+        self._koer(gem)
+        self._ha_naeste = None
+        self.vaek.set()
+        return {"ok": True}
+
+    def _ha_gem(self, db: sqlite3.Connection, svar: Any) -> None:
+        """Læg svarets ladninger ind. Dem, der er der i forvejen, røres ikke."""
+        nr = db.execute("SELECT nr FROM ha").fetchone()["nr"]
+        try:
+            for b in svar["biler"]:
+                sid, navn = str(b["id"])[:80], str(b["navn"])[:80]
+                # Hedder bilen sin nummerplade, er der ikke noget at spørge om.
+                enkel = re.sub(r"[^A-Z0-9]", "", navn.upper())
+                db.execute(
+                    "INSERT INTO ha_biler VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET navn=excluded.navn",
+                    (sid, navn, enkel if re.fullmatch(r"[A-Z]{2}\d{5}", enkel) else None),
+                )
+                plade = db.execute("SELECT plade FROM ha_biler WHERE id=?", (sid,)).fetchone()["plade"]
+                omraade = b["omraade"] if b["omraade"] in ("DK1", "DK2") else None
+                for l in b["ladninger"] if plade else []:
+                    start, slut, kwh = laes_utc(l["start"]), laes_utc(l["slut"]), float(l["kwh"])
+                    if not 0 < kwh <= 2000 or not timedelta(0) <= slut - start <= timedelta(days=7):
+                        continue
+                    rid = f"ha:{sid}:{iso(start)}"
+                    db.execute(
+                        "INSERT OR IGNORE INTO raekker(id, plade, type, start, slut, maaned, maengde, sted, omraade, tilstand) VALUES(?,?,'el',?,?,?,?,?,?,?)",
+                        (rid, plade, iso(start), iso(slut), start.astimezone(DANSK_TID).strftime("%Y-%m"), round(kwh, 3),
+                         {"hjemme": "Hjemme", "ude": "Ude"}.get(l["sted"], ""), omraade, "venter" if omraade else "ukendt"),
+                    )  # fmt: skip
+                    db.execute("INSERT OR IGNORE INTO findes_i VALUES(?,?)", (rid, nr))
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+            raise FlaadeFejl("ha_svar") from None
+        db.execute("UPDATE ha SET hentet=?, fejl=NULL", (iso(self._ur()),))
+        self._uden_dobbelte(db)
+
+    @staticmethod
+    def _uden_dobbelte(db: sqlite3.Connection) -> None:
+        """Står en ladning også i en fil, gælder filen. Tiderne må afvige et kvarter."""
+        db.execute(
+            "DELETE FROM raekker WHERE id LIKE 'ha:%' AND EXISTS (SELECT 1 FROM raekker f WHERE f.plade=raekker.plade AND f.type='el' AND f.id NOT LIKE 'ha:%' "
+            "AND f.start <= strftime('%Y-%m-%dT%H:%M:%SZ', raekker.slut, '+15 minutes') AND f.slut >= strftime('%Y-%m-%dT%H:%M:%SZ', raekker.start, '-15 minutes'))"
+        )
+        db.execute("DELETE FROM findes_i WHERE raekke LIKE 'ha:%' AND raekke NOT IN (SELECT id FROM raekker)")
+
+    def hent_ha(self) -> Optional[float]:
+        """Hent nye ladninger, hvis det er tid. Giver sekunder til næste gang, eller None uden Home Assistant."""
+        forbindelse = self._koer(lambda db: db.execute("SELECT adresse, noegle FROM ha").fetchone(), skriver=False)
+        if not forbindelse:
+            return None
+        nu = self._ur()
+        if not self._ha_naeste or nu >= self._ha_naeste:
+            self._ha_naeste = nu + timedelta(seconds=HA_HVERT)
+            try:
+                svar = self._ha(*forbindelse)
+                # Kan være afbrudt imens.
+                self._koer(lambda db: self._ha_gem(db, svar) if db.execute("SELECT 1 FROM ha").fetchone() else None, skriver=False)
+            except FlaadeFejl as fejl:
+                kode = fejl.d["fejl"]
+                self._koer(lambda db: db.execute("UPDATE ha SET fejl=?", (kode,)), skriver=False)
+        return max((self._ha_naeste - nu).total_seconds(), 1)
 
     # --- Overblikket ---
 
@@ -556,10 +676,10 @@ class Flaade:
             filer = [dict(r) for r in db.execute("SELECT nr, navn, slags, tid, (SELECT COUNT(*) FROM findes_i WHERE fil=nr) antal FROM filer ORDER BY nr DESC")]
             return {
                 "periode": valgt, "maaneder": maaneder, "biler": alle, "ialt": ialt, "filer": filer, "scope": {k: round(v, 3) for k, v in scope.items()},
-                "sprunget": sprunget, "udvikling": self._udvikling(db, valgt, maaneder), "groen": self._groen(db, valgt),
+                "ha": self._ha_vis(db), "sprunget": sprunget, "udvikling": self._udvikling(db, valgt, maaneder), "groen": self._groen(db, valgt),
             }  # fmt: skip
 
-        tomt = {"periode": "", "maaneder": [], "biler": [], "ialt": {}, "filer": []}
+        tomt = {"periode": "", "maaneder": [], "biler": [], "ialt": {}, "filer": [], "ha": None}
         pause = self._lager.pause_til
         return {**(self._koer(byg, skriver=False) or tomt), "henter": self._henter, "pause": bool(pause and pause > self._ur()), "faktor": FAKTOR}
 
@@ -643,6 +763,12 @@ class Flaade:
                 fra = foer[-1:] or i[:1]
                 b["km"] = (i[-1] - fra[0]) or None if i else None
         return sprunget
+
+    @staticmethod
+    def _ha_vis(db: sqlite3.Connection) -> Optional[dict[str, Any]]:
+        """Forbindelsen, som siden må se den: uden adgangsnøglen."""
+        f = db.execute("SELECT nr, adresse, hentet, fejl FROM ha").fetchone()
+        return {**dict(f), "biler": [dict(r) for r in db.execute("SELECT id, navn, plade FROM ha_biler ORDER BY navn")]} if f else None
 
     @staticmethod
     def _udvikling(db: sqlite3.Connection, periode: str, maaneder: list[str]) -> list[dict[str, Any]]:
@@ -854,6 +980,11 @@ class Flaade:
         """Baggrundstråden."""
         while True:
             self.vaek.clear()
+            try:
+                ha_vent = self.hent_ha()
+            except Exception as fejl:  # noqa: BLE001 - tråden skal overleve
+                print(f"Home Assistant: {fejl!r}", flush=True)
+                ha_vent = float(HA_HVERT)
             self._henter = True
             try:
                 with self._net:
@@ -863,4 +994,4 @@ class Flaade:
                 vent = 300.0
             self._henter = vent is not None and vent < 3600
             if vent != 0:
-                self.vaek.wait(vent)
+                self.vaek.wait(min((v for v in (vent, ha_vent) if v is not None), default=None))

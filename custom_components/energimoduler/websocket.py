@@ -110,6 +110,25 @@ def data_for_bil(hass: HomeAssistant, navn: str | None) -> dict[str, Any]:
 
 
 @callback
+def data_for_ladninger(hass: HomeAssistant) -> dict[str, Any]:
+    """Alle bilers afsluttede ladninger, til flåden i den lokale udgave (docs/dataformat.md)."""
+    return {
+        "format": 1,
+        "biler": [
+            {
+                "id": sid,
+                "navn": bil.navn,
+                "omraade": e.data[CONF_OMRAADE],
+                "ladninger": [{f: l[f] for f in ("start", "slut", "kwh", "sted")} for l in bil.log.d["ladninger"]],
+            }
+            for e in hass.config_entries.async_entries(DOMAIN)
+            if e.state is ConfigEntryState.LOADED
+            for sid, bil in e.runtime_data.biler.biler.items()
+        ],
+    }
+
+
+@callback
 def _foelg(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,

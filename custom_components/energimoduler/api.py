@@ -6,7 +6,7 @@ from aiohttp import web
 from homeassistant.components.http import KEY_HASS, HomeAssistantView
 
 from .const import DOMAIN
-from .websocket import data_for_bil, data_for_husstand, data_for_oekonomi
+from .websocket import data_for_bil, data_for_husstand, data_for_ladninger, data_for_oekonomi
 
 
 class HjemView(HomeAssistantView):
@@ -24,4 +24,6 @@ class HjemView(HomeAssistantView):
             return self.json(data_for_husstand(hass))
         if slags == "oekonomi":
             return self.json(data_for_oekonomi(hass, bil))
+        if slags == "ladninger":
+            return self.json(data_for_ladninger(hass))
         return self.json_message("findes ikke", 404)

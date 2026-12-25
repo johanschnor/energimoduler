@@ -12,6 +12,7 @@ import unittest
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -142,8 +143,92 @@ class Lager(unittest.TestCase):
         mappe = tempfile.TemporaryDirectory()
         self.addCleanup(mappe.cleanup)
         self.mappe, self.net, self.nu = Path(mappe.name), Net(), NU
-        self.p = start.Program(self.mappe, self.net, lambda: self.nu)
+        self.ha, self.ha_kald = {}, []
+        self.p = start.Program(self.mappe, self.net, lambda: self.nu, self.ha_svar)
         self.f = self.p.flaade
+
+    def ha_svar(self, adresse: str, noegle: str):
+        self.ha_kald.append((adresse, noegle))
+        if isinstance(self.ha, Exception):
+            raise self.ha
+        return self.ha
+
+    def test_home_assistant(self) -> None:
+        self.assertIsNone(self.f.hent_ha())
+        def lad(dag: int, kwh: float = 10, sted: str = "hjemme") -> dict:
+            return {"start": f"2026-12-{dag:02}T09:30:00Z", "slut": f"2026-12-{dag:02}T11:30:00Z", "kwh": kwh, "sted": sted}
+
+        self.ha = {"biler": [{"id": "a", "navn": "EL 11 111", "omraade": "DK2", "ladninger": [lad(1), lad(2, 5, "ude")]}, {"id": "b", "navn": "Tesla", "omraade": "DK1", "ladninger": [lad(1, 7)]}]}
+        n = "x" * 40
+        for d in (None, {}, {"adresse": "", "noegle": n}, {"adresse": "ha", "noegle": "kort"}, {"adresse": "ha", "noegle": n + "\n" + n}):
+            with self.assertRaises(flaade.FlaadeFejl):
+                self.f.forbind_ha(d)
+        self.assertEqual(self.ha_kald, [])
+        self.f.forbind_ha({"adresse": " ha:8123 ", "noegle": n})
+        o = self.f.overblik()
+        self.assertEqual((o["ialt"]["kwh"], [(b["id"], b["plade"]) for b in o["ha"]["biler"]]), (15, [("a", "EL11111"), ("b", None)]))
+        self.assertNotIn(n, json.dumps(o))
+        self.f.ha_biler({"id": "b", "plade": "te 22 222"})
+        self.assertEqual(self.f.hent_ha(), 1800)
+        self.assertEqual(self.f.overblik()["ialt"]["kwh"], 22)
+        self.hent()
+        self.assertEqual(self.f.overblik()["ialt"]["co2"], round(22 * 202.65 / 1000, 3))
+        # Samme ladning i operatørens fil: filen gælder, og Home Assistants kommer igen, når filen fjernes.
+        self.f.importer({"tekst": LAD})
+        self.nu += timedelta(hours=1)
+        self.f.hent_ha()
+        o = self.f.overblik()
+        self.assertEqual((o["ialt"]["kwh"], [f["antal"] for f in o["filer"]]), (32, [1, 2]))
+        self.f.fjern({"fil": o["filer"][0]["nr"]})
+        self.f.hent_ha()
+        self.assertEqual(self.f.overblik()["ialt"]["kwh"], 22)
+        self.f.ha_biler({"id": "b", "plade": ""})
+        self.assertEqual(self.f.overblik()["ialt"]["kwh"], 15)
+        with self.assertRaises(flaade.FlaadeFejl):
+            self.f.ha_biler({"id": "c", "plade": "AB12345"})
+        # Fejl ses, og de gamle tal bliver. Noget uforståeligt ændrer ikke noget.
+        for svar in (flaade.FlaadeFejl("ha_noegle"), {"biler": [{"id": "a"}]}, []):
+            self.ha = svar
+            self.nu += timedelta(hours=1)
+            self.f.hent_ha()
+            o = self.f.overblik()
+            self.assertEqual((o["ialt"]["kwh"], o["ha"]["fejl"]), (15, "ha_noegle" if isinstance(svar, Exception) else "ha_svar"))
+        self.f.fjern({"fil": o["ha"]["nr"]})
+        o = self.f.overblik()
+        self.assertEqual((o["ha"], o["biler"]), (None, []))
+        self.assertNotIn(n.encode(), (self.mappe / "flaade.db").read_bytes())
+
+    def test_noeglen_kommer_kun_det_rigtige_sted_hen(self) -> None:
+        kald = []
+
+        class Ha(BaseHTTPRequestHandler):
+            def do_GET(selv) -> None:  # noqa: N802, N805
+                kald.append((selv.path, selv.headers.get("Authorization")))
+                viderestil = selv.headers["Authorization"] == "Bearer omvej"
+                selv.send_response(302 if viderestil else 401 if selv.headers["Authorization"] == "Bearer nej" else 200)
+                if viderestil:
+                    selv.send_header("Location", "/et/andet/sted")
+                selv.end_headers()
+                selv.wfile.write(b'{"biler": []}')
+
+            def log_message(self, *_) -> None:
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Ha)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        her = f"127.0.0.1:{server.server_address[1]}"
+        self.assertEqual(start.ha_ladninger(f"http://{her}/lovelace", "n"), {"biler": []})
+        for noegle, fejl in (("nej", "ha_noegle"), ("omvej", "ha_svar")):
+            with self.assertRaises(flaade.FlaadeFejl) as f:
+                start.ha_ladninger(her, noegle)
+            self.assertEqual(f.exception.d["fejl"], fejl)
+        self.assertEqual(kald, [("/api/energimoduler/ladninger", f"Bearer {n}") for n in ("n", "nej", "omvej")])
+        for adresse in ("http://example.com", "example.com:8123", "http://8.8.8.8", "ftp://ha.local", "http://a:b@ha.local", "http://[", "http://ha.local:x", ""):
+            with self.assertRaises(flaade.FlaadeFejl) as f:
+                start.ha_ladninger(adresse, "n")
+            self.assertEqual(f.exception.d["fejl"], "ha_adresse", adresse)
 
     def hent(self) -> float | None:
         while (vent := asyncio.run(self.f.hent_et())) == 0:

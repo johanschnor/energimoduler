@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import http.client as http_client
 import ipaddress
 import json
 import os
@@ -99,6 +100,39 @@ async def http(url: str) -> tuple[int, str | None, str]:
         return fejl.code, fejl.headers.get("Retry-After"), fejl.read().decode(errors="replace")
     except (OSError, ValueError) as fejl:
         raise EnerginetFejl(repr(fejl)) from fejl
+
+
+class _IngenOmvej(urllib.request.HTTPRedirectHandler):
+    """Følg ikke en viderestilling: adgangsnøglen måtte så ikke ende et andet sted."""
+
+    def redirect_request(self, *_: Any) -> None:
+        return None
+
+
+def ha_ladninger(adresse: str, noegle: str) -> Any:
+    """Ladningerne fra Energimoduler i Home Assistant."""
+    if "://" not in adresse:
+        adresse = f"http://{adresse}"
+    try:
+        u = urlsplit(adresse)
+        vaert, port = u.hostname, u.port
+    except ValueError:
+        vaert, port, u = None, None, urlsplit("")
+    # Uden https kan nøglen læses undervejs, så det går kun an på eget netværk.
+    if not vaert or u.username or not (u.scheme == "https" or (u.scheme == "http" and egen_vaert(u.netloc))):
+        raise FlaadeFejl("ha_adresse")
+    navn = f"[{vaert}]" if ":" in vaert else vaert
+    kald = urllib.request.Request(
+        f"{u.scheme}://{navn}{f':{port}' if port else ''}/api/energimoduler/ladninger", headers={"Authorization": f"Bearer {noegle}"}
+    )
+    aabner = urllib.request.build_opener(_IngenOmvej, urllib.request.HTTPSHandler(context=_tls()))
+    try:
+        with aabner.open(kald, timeout=20) as svar:
+            return json.loads(svar.read(20_000_000))
+    except urllib.error.HTTPError as fejl:
+        raise FlaadeFejl({401: "ha_noegle", 403: "ha_noegle", 404: "ha_gammel"}.get(fejl.code, "ha_svar")) from None
+    except (OSError, ValueError, http_client.HTTPException):
+        raise FlaadeFejl("ha_svar") from None
 
 
 # --- Det, brugeren skriver ---
@@ -199,7 +233,7 @@ def _laes(fil: Path) -> dict[str, Any]:
 class Program:
     """Tal, indstillinger og logge. `laas` holder hver ændring samlet."""
 
-    def __init__(self, mappe: Path, hent: Any = http, ur: Any = _nu) -> None:
+    def __init__(self, mappe: Path, hent: Any = http, ur: Any = _nu, ha: Any = ha_ladninger) -> None:
         self._ur = ur
         self._http = hent
         self._valgfil, self._logfil = mappe / "indstillinger.json", mappe / "log.json"
@@ -215,7 +249,7 @@ class Program:
         # Hentning kan tage mange sekunder og må ikke holde siden tilbage.
         self._net = threading.Lock()
         self.vaek = threading.Event()
-        self.flaade = Flaade(mappe / "flaade.db", hent, self.lager, self._net, ur)
+        self.flaade = Flaade(mappe / "flaade.db", hent, self.lager, self._net, ur, ha)
 
     async def _lav_land(self) -> Land:
         # Python 3.9 kan kun lave asyncio.Lock, mens en løkke kører.
@@ -449,6 +483,7 @@ def lav_server(program: Program, adresse: str, port: int) -> ThreadingHTTPServer
             handling = {
                 "/api/indstillinger": program.gem_valg, "/api/maaling": program.maaling,
                 "/api/flaade/proev": program.flaade.proev, "/api/flaade/importer": program.flaade.importer, "/api/flaade/fjern": program.flaade.fjern, "/api/flaade/bil": program.flaade.ret_bil,
+                "/api/flaade/ha": program.flaade.forbind_ha, "/api/flaade/ha/biler": program.flaade.ha_biler,
             }.get(self.path)  # fmt: skip
             if not handling:
                 return self._json({"fejl": "findes_ikke"}, 404)
